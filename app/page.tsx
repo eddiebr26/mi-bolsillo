@@ -1,18 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { Dashboard } from "@/components/dashboard/Dashboard";
+import { AuthProvider } from "@/components/auth/AuthProvider";
 import { AuthScreen } from "@/features/auth/AuthScreen";
+import { useAuth } from "@/hooks/useAuth";
 
 export default function Home() {
-  const [isGuest, setIsGuest] = useState<boolean | null>(null);
+  return (
+    <AuthProvider>
+      <HomeContent />
+    </AuthProvider>
+  );
+}
 
-  useEffect(() => {
-    const guest = localStorage.getItem("mi-bolsillo-demo-user");
-    setIsGuest(Boolean(guest));
-  }, []);
+function HomeContent() {
+  const { user, loading } = useAuth();
 
-  if (isGuest === null) {
+  if (loading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#07111f] text-white">
         Cargando Mi Bolsillo...
@@ -20,13 +24,13 @@ export default function Home() {
     );
   }
 
-  if (isGuest) {
-    return (
-      <main className="min-h-screen bg-[#07111f] px-4 text-white">
-        <Dashboard />
-      </main>
-    );
+  if (!user) {
+    return <AuthScreen />;
   }
 
-  return <AuthScreen />;
+  return (
+    <main className="min-h-screen bg-[#07111f] px-4 text-white">
+      <Dashboard />
+    </main>
+  );
 }
