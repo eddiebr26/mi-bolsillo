@@ -1,10 +1,13 @@
 import {
   addDoc,
   collection,
+  deleteDoc,
+  doc,
   getDocs,
   orderBy,
   query,
   serverTimestamp,
+  updateDoc,
   where,
 } from "firebase/firestore";
 
@@ -26,9 +29,9 @@ export async function listMovements(ownerId?: string): Promise<MovementDoc[]> {
 
   const snapshot = await getDocs(q);
 
-  return snapshot.docs.map((doc) => ({
-    ...(doc.data() as Movement),
-    id: doc.id,
+  return snapshot.docs.map((document) => ({
+    ...(document.data() as Movement),
+    id: document.id,
   }));
 }
 
@@ -52,4 +55,22 @@ export async function createMovement(
     ...payload,
     id: docRef.id,
   } as MovementDoc;
+}
+
+export async function updateMovement(
+  movementId: string,
+  movement: Movement
+): Promise<void> {
+  if (!db) return;
+
+  await updateDoc(doc(db, COLLECTION_NAME, movementId), {
+    ...movement,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function deleteMovement(movementId: string): Promise<void> {
+  if (!db) return;
+
+  await deleteDoc(doc(db, COLLECTION_NAME, movementId));
 }
