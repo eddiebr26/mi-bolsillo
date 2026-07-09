@@ -1,26 +1,63 @@
+import {
+  addDoc,
+  collection,
+  getDocs,
+  query,
+  serverTimestamp,
+  where,
+} from "firebase/firestore";
+
+import { db } from "@/lib/firebase/firebase";
 import type { Space } from "@/types/space";
-import { createDocument, deleteDocument, getDocument, listDocuments, updateDocument, type FirestoreEntity } from "@/services/firestoreService";
 
 const COLLECTION_NAME = "spaces";
 
-export interface SpaceDoc extends Space, FirestoreEntity {}
+const defaultSpace: Space = {
+  id: "space-personal",
+  name: "Personal",
+  type: "personal",
+  members: "Solo tú",
+  color: "emerald",
+  icon: "👤",
+};
 
-export async function listSpaces(ownerId?: string) {
-  return listDocuments<SpaceDoc>(COLLECTION_NAME, ownerId);
+export async function listSpaces(ownerId?: string): Promise<Space[]> {
+  if (!db || !ownerId) return [defaultSpace];
+
+  const q = query(
+    collection(db, COLLECTION_NAME),
+    where("ownerId", "==", ownerId)
+  );
+
+  const snapshot = await getDocs(q);
+
+  const spaces = snapshot.docs.map((document) => ({
+    ...(document.data() as Space),
+    id: document.id,
+  }));
+
+  return spaces.length > 0 ? spaces : [defaultSpace];
 }
 
-export async function getSpace(id: string) {
-  return getDocument<SpaceDoc>(COLLECTION_NAME, id);
-}
+export async function createSpace(
+  ownerId: string,
+  space: Space
+): Promise<Space> {
+  if (!db) return space;
 
-export async function createSpace(payload: Omit<SpaceDoc, "id">) {
-  return createDocument<SpaceDoc>(COLLECTION_NAME, payload);
-}
+  const payload = {
+    ...space,
+    ownerId,
+    members: space.members || "Solo tú",
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    serverCreatedAt: serverTimestamp(),
+  };
 
-export async function updateSpace(id: string, payload: Partial<SpaceDoc>) {
-  return updateDocument<SpaceDoc>(COLLECTION_NAME, id, payload);
-}
+  const docRef = await addDoc(collection(db, COLLECTION_NAME), payload);
 
-export async function deleteSpace(id: string) {
-  return deleteDocument(COLLECTION_NAME, id);
+  return {
+    ...payload,
+    id: docRef.id,
+  } as Space;
 }
