@@ -28,6 +28,7 @@ import { ReportsSummary } from "@/features/reports/ReportsSummary";
 import { FinancialScore } from "@/features/score/FinancialScore";
 import { SpaceSwitcher } from "@/features/spaces/SpaceSwitcher";
 
+import { useAuth } from "@/hooks/useAuth";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { getBolsiMessage } from "@/services/bolsi.service";
 import {
@@ -45,11 +46,22 @@ import type { Project } from "@/types/project";
 import type { Space } from "@/types/space";
 
 export function Dashboard() {
-  const [movements, setMovements] = useLocalStorage<Movement[]>("mi-bolsillo-movements", []);
+  const { user } = useAuth();
+
+  const [movements, setMovements] = useLocalStorage<Movement[]>(
+    "mi-bolsillo-movements",
+    []
+  );
   const [debts, setDebts] = useLocalStorage<Debt[]>("mi-bolsillo-debts", []);
-  const [projects, setProjects] = useLocalStorage<Project[]>("mi-bolsillo-projects", []);
+  const [projects, setProjects] = useLocalStorage<Project[]>(
+    "mi-bolsillo-projects",
+    []
+  );
   const [goals, setGoals] = useLocalStorage<Goal[]>("mi-bolsillo-goals", []);
-  const [spaces, setSpaces] = useLocalStorage<Space[]>("mi-bolsillo-spaces", []);
+  const [spaces, setSpaces] = useLocalStorage<Space[]>(
+    "mi-bolsillo-spaces",
+    []
+  );
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isDebtModalOpen, setIsDebtModalOpen] = useState(false);
@@ -60,8 +72,10 @@ export function Dashboard() {
 
   useEffect(() => {
     const loadData = async () => {
+      if (!user) return;
+
       try {
-        const data = await loadDashboardData("demo-user");
+        const data = await loadDashboardData(user.uid);
 
         setSpaces(data.spaces);
         setMovements(data.movements);
@@ -82,28 +96,40 @@ export function Dashboard() {
     };
 
     void loadData();
-  }, [setDebts, setGoals, setMovements, setProjects, setSpaces]);
+  }, [user, setDebts, setGoals, setMovements, setProjects, setSpaces]);
 
   const activeSpace =
     spaces.find((space) => space.id === activeSpaceId) ?? spaces[0];
 
   const visibleMovements = useMemo(
-    () => movements.filter((movement) => movement.spaceId === activeSpaceId),
+    () =>
+      activeSpaceId
+        ? movements.filter((movement) => movement.spaceId === activeSpaceId)
+        : movements,
     [movements, activeSpaceId]
   );
 
   const visibleDebts = useMemo(
-    () => debts.filter((debt) => debt.spaceId === activeSpaceId),
+    () =>
+      activeSpaceId
+        ? debts.filter((debt) => debt.spaceId === activeSpaceId)
+        : debts,
     [debts, activeSpaceId]
   );
 
   const visibleProjects = useMemo(
-    () => projects.filter((project) => project.spaceId === activeSpaceId),
+    () =>
+      activeSpaceId
+        ? projects.filter((project) => project.spaceId === activeSpaceId)
+        : projects,
     [projects, activeSpaceId]
   );
 
   const visibleGoals = useMemo(
-    () => goals.filter((goal) => goal.spaceId === activeSpaceId),
+    () =>
+      activeSpaceId
+        ? goals.filter((goal) => goal.spaceId === activeSpaceId)
+        : goals,
     [goals, activeSpaceId]
   );
 
@@ -146,7 +172,9 @@ export function Dashboard() {
           id: movement.id,
           title: movement.title,
           category: movement.category,
-          amount: `${movement.type === "income" ? "+" : "-"} RD$${movement.amount.toLocaleString("es-DO")}`,
+          amount: `${movement.type === "income" ? "+" : "-"} RD$${movement.amount.toLocaleString(
+            "es-DO"
+          )}`,
           date: movement.date,
           type: movement.type,
         })),
@@ -154,36 +182,67 @@ export function Dashboard() {
   );
 
   async function handleAddMovement(movement: Movement) {
-    const movementWithSpace = { ...movement, spaceId: activeSpaceId };
+    if (!user) return;
+
+    const movementWithSpace = {
+      ...movement,
+      ownerId: user.uid,
+      createdBy: user.uid,
+      spaceId: activeSpaceId || "space-personal",
+    };
 
     try {
-      await saveMovement("demo-user", movementWithSpace);
+      await saveMovement(user.uid, movementWithSpace);
     } finally {
       setMovements((current) => [movementWithSpace, ...current]);
     }
   }
 
   async function handleAddDebt(debt: Debt) {
+    if (!user) return;
+
+    const debtWithSpace = {
+      ...debt,
+      ownerId: user.uid,
+      spaceId: activeSpaceId || "space-personal",
+    };
+
     try {
-      await saveDebt("demo-user", debt);
+      await saveDebt(user.uid, debtWithSpace);
     } finally {
-      setDebts((current) => [debt, ...current]);
+      setDebts((current) => [debtWithSpace, ...current]);
     }
   }
 
   async function handleAddProject(project: Project) {
+    if (!user) return;
+
+    const projectWithSpace = {
+      ...project,
+      ownerId: user.uid,
+      spaceId: activeSpaceId || "space-personal",
+    };
+
     try {
-      await saveProject("demo-user", project);
+      await saveProject(user.uid, projectWithSpace);
     } finally {
-      setProjects((current) => [project, ...current]);
+      setProjects((current) => [projectWithSpace, ...current]);
     }
   }
 
   async function handleAddGoal(goal: Goal) {
+    if (!user) return;
+
+    const goalWithSpace = {
+      ...goal,
+      ownerId: user.uid,
+      spaceId: activeSpaceId || "space-personal",
+    };
+
     try {
-      await saveGoal("demo-user", goal);
+      await saveGoal(user.uid, goalWithSpace);
     } finally {
-      setGoals((current) => [goal, ...current]);
+      setGoals((current) => [goalWithSpace, ...current]);
     }
   }
 
@@ -317,28 +376,28 @@ export function Dashboard() {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onSave={handleAddMovement}
-        spaceId={activeSpaceId}
+        spaceId={activeSpaceId || "space-personal"}
       />
 
       <AddDebtModal
         isOpen={isDebtModalOpen}
         onClose={() => setIsDebtModalOpen(false)}
         onSave={handleAddDebt}
-        spaceId={activeSpaceId}
+        spaceId={activeSpaceId || "space-personal"}
       />
 
       <AddProjectModal
         isOpen={isProjectModalOpen}
         onClose={() => setIsProjectModalOpen(false)}
         onSave={handleAddProject}
-        spaceId={activeSpaceId}
+        spaceId={activeSpaceId || "space-personal"}
       />
 
       <AddGoalModal
         isOpen={isGoalModalOpen}
         onClose={() => setIsGoalModalOpen(false)}
         onSave={handleAddGoal}
-        spaceId={activeSpaceId}
+        spaceId={activeSpaceId || "space-personal"}
       />
 
       <InviteModal
