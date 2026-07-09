@@ -79,5 +79,5 @@ export async function saveSpace(ownerId: string, space: Space) {
     updatedAt: new Date().toISOString(),
   };
 
-  return createSpace(payload as never);
+  return createSpace(ownerId, payload as never);
 }

@@ -6,23 +6,35 @@ import {
   serverTimestamp,
   where,
 } from "firebase/firestore";
-
 import { db } from "@/lib/firebase/firebase";
 import type { Space } from "@/types/space";
 
 const COLLECTION_NAME = "spaces";
 
-const defaultSpace: Space = {
-  id: "space-personal",
-  name: "Personal",
-  type: "personal",
-  members: "Solo tú",
-  color: "emerald",
-  icon: "👤",
-};
+function createDefaultSpace(ownerId: string): Space {
+  const now = new Date().toISOString();
+
+  return {
+    id: "space-personal",
+    createdAt: now,
+    updatedAt: now,
+    ownerId,
+    name: "Personal",
+    type: "personal",
+    members: "Solo tú",
+    color: "emerald",
+    icon: "👤",
+  };
+}
 
 export async function listSpaces(ownerId?: string): Promise<Space[]> {
-  if (!db || !ownerId) return [defaultSpace];
+  if (!db) {
+    return [createDefaultSpace(ownerId ?? "demo-user")];
+  }
+
+  if (!ownerId) {
+    return [createDefaultSpace("demo-user")];
+  }
 
   const q = query(
     collection(db, COLLECTION_NAME),
@@ -31,33 +43,38 @@ export async function listSpaces(ownerId?: string): Promise<Space[]> {
 
   const snapshot = await getDocs(q);
 
-  const spaces = snapshot.docs.map((document) => ({
-    ...(document.data() as Space),
-    id: document.id,
-  }));
+  if (snapshot.empty) {
+    return [createDefaultSpace(ownerId)];
+  }
 
-  return spaces.length > 0 ? spaces : [defaultSpace];
+  return snapshot.docs.map((d) => ({
+    ...(d.data() as Space),
+    id: d.id,
+  }));
 }
 
 export async function createSpace(
   ownerId: string,
   space: Space
 ): Promise<Space> {
-  if (!db) return space;
+  if (!db) {
+    return space;
+  }
+
+  const now = new Date().toISOString();
 
   const payload = {
     ...space,
     ownerId,
-    members: space.members || "Solo tú",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    createdAt: space.createdAt || now,
+    updatedAt: now,
     serverCreatedAt: serverTimestamp(),
   };
 
-  const docRef = await addDoc(collection(db, COLLECTION_NAME), payload);
+  const ref = await addDoc(collection(db, COLLECTION_NAME), payload);
 
   return {
     ...payload,
-    id: docRef.id,
+    id: ref.id,
   } as Space;
 }

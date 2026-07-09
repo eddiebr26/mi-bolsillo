@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, UserPlus } from "lucide-react";
+import { Check, Plus, UserPlus } from "lucide-react";
 import type { Space } from "@/types/space";
 
 interface SpaceSwitcherProps {
@@ -8,6 +8,7 @@ interface SpaceSwitcherProps {
   activeSpaceId: string;
   onSelectSpace: (spaceId: string) => void;
   onInvite: () => void;
+  onCreateSpace?: () => void;
 }
 
 export function SpaceSwitcher({
@@ -15,22 +16,35 @@ export function SpaceSwitcher({
   activeSpaceId,
   onSelectSpace,
   onInvite,
+  onCreateSpace,
 }: SpaceSwitcherProps) {
   return (
     <div className="rounded-[28px] border border-white/10 bg-slate-900/70 p-4 shadow-[0_18px_45px_rgba(0,0,0,0.25)]">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3">
         <div>
           <p className="text-sm text-slate-400">Espacios compartidos</p>
           <h3 className="text-lg font-semibold text-white">Cambia de contexto</h3>
         </div>
-        <button
-          type="button"
-          onClick={onInvite}
-          className="flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-500/10 px-3 py-2 text-sm font-medium text-emerald-300"
-        >
-          <UserPlus size={16} />
-          Invitar persona
-        </button>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={onCreateSpace}
+            className="flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-500/10 px-3 py-2 text-sm font-medium text-emerald-300"
+          >
+            <Plus size={16} />
+            Crear
+          </button>
+
+          <button
+            type="button"
+            onClick={onInvite}
+            className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-2 text-sm font-medium text-slate-300"
+          >
+            <UserPlus size={16} />
+            Invitar
+          </button>
+        </div>
       </div>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -50,14 +64,16 @@ export function SpaceSwitcher({
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br text-lg">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/10 text-lg">
                     {space.icon}
                   </div>
+
                   <div>
                     <p className="font-medium text-white">{space.name}</p>
                     <p className="text-sm text-slate-400">{space.members}</p>
                   </div>
                 </div>
+
                 {isActive ? <Check size={16} className="text-emerald-300" /> : null}
               </div>
             </button>

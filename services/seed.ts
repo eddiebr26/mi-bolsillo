@@ -55,7 +55,7 @@ export async function seedDemoData() {
   ];
 
   for (const space of spaces) {
-    await createSpace(space as never);
+    await createSpace("demo-user", space as never);
   }
 
   await createMovement("demo-user", {
