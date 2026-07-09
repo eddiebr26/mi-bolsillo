@@ -5,7 +5,15 @@ import { Eye, EyeOff, Mail, Lock, Sparkles, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 
 export function AuthScreen() {
-  const { signUpWithEmail, signInWithEmail, resetPassword, signInWithGoogle, error, clearError, isConfigured } = useAuth();
+  const {
+    signUpWithEmail,
+    signInWithEmail,
+    resetPassword,
+    signInWithGoogle,
+    error,
+    clearError,
+  } = useAuth();
+
   const [mode, setMode] = useState<"login" | "signup" | "reset">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -30,7 +38,11 @@ export function AuthScreen() {
         await signInWithEmail(email, password);
       }
     } catch (authError) {
-      setMessage(authError instanceof Error ? authError.message : "No se pudo completar la acción.");
+      setMessage(
+        authError instanceof Error
+          ? authError.message
+          : "No se pudo completar la acción."
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -44,7 +56,9 @@ export function AuthScreen() {
     try {
       await signInWithGoogle();
     } catch (authError) {
-      setMessage(authError instanceof Error ? authError.message : "No se pudo usar Google.");
+      setMessage(
+        authError instanceof Error ? authError.message : "No se pudo usar Google."
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -59,7 +73,9 @@ export function AuthScreen() {
           </div>
           <div>
             <p className="text-sm font-medium text-emerald-300">Mi Bolsillo</p>
-            <h1 className="text-2xl font-semibold text-white">Tu dinero, claro y protegido</h1>
+            <h1 className="text-2xl font-semibold text-white">
+              Tu dinero, claro y protegido
+            </h1>
           </div>
         </div>
 
@@ -72,7 +88,9 @@ export function AuthScreen() {
 
         <form className="space-y-4" onSubmit={handleSubmit}>
           <div className="space-y-2">
-            <label className="text-sm text-slate-400" htmlFor="email">Correo</label>
+            <label className="text-sm text-slate-400" htmlFor="email">
+              Correo
+            </label>
             <div className="flex items-center gap-2 rounded-2xl border border-white/10 bg-slate-950/70 px-3 py-3">
               <Mail size={18} className="text-slate-500" />
               <input
@@ -89,7 +107,9 @@ export function AuthScreen() {
 
           {mode !== "reset" && (
             <div className="space-y-2">
-              <label className="text-sm text-slate-400" htmlFor="password">Contraseña</label>
+              <label className="text-sm text-slate-400" htmlFor="password">
+                Contraseña
+              </label>
               <div className="flex items-center gap-2 rounded-2xl border border-white/10 bg-slate-950/70 px-3 py-3">
                 <Lock size={18} className="text-slate-500" />
                 <input
@@ -115,51 +135,29 @@ export function AuthScreen() {
 
           <button
             type="submit"
-            disabled={isSubmitting || !isConfigured}
+            disabled={isSubmitting}
             className="w-full rounded-2xl bg-emerald-500 px-4 py-3 font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSubmitting
               ? "Procesando..."
               : mode === "signup"
-                ? "Crear cuenta"
-                : mode === "reset"
-                  ? "Enviar enlace"
-                  : "Iniciar sesión"}
+              ? "Crear cuenta"
+              : mode === "reset"
+              ? "Enviar enlace"
+              : "Iniciar sesión"}
           </button>
         </form>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
-          <button
-            type="button"
-            onClick={() => {
-              setMode("login");
-              clearError();
-              setMessage(null);
-            }}
-            className="text-emerald-300"
-          >
+          <button type="button" onClick={() => setMode("login")} className="text-emerald-300">
             Iniciar sesión
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode("signup");
-              clearError();
-              setMessage(null);
-            }}
-            className="text-slate-400"
-          >
+
+          <button type="button" onClick={() => setMode("signup")} className="text-slate-400">
             Crear cuenta
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode("reset");
-              clearError();
-              setMessage(null);
-            }}
-            className="text-slate-400"
-          >
+
+          <button type="button" onClick={() => setMode("reset")} className="text-slate-400">
             Recuperar contraseña
           </button>
         </div>
@@ -167,7 +165,7 @@ export function AuthScreen() {
         <button
           type="button"
           onClick={handleGoogle}
-          disabled={isSubmitting || !isConfigured}
+          disabled={isSubmitting}
           className="mt-4 w-full rounded-2xl border border-white/10 bg-slate-950/80 px-4 py-3 font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Continuar con Google
