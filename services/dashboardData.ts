@@ -31,28 +31,34 @@ export async function loadDashboardData(ownerId: string) {
 export async function saveMovement(
   ownerId: string,
   movement: Movement
-) {
+): Promise<Movement> {
   return createMovement(ownerId, movement);
 }
 
-export async function saveDebt(ownerId: string, debt: Debt) {
+export async function saveDebt(
+  ownerId: string,
+  debt: Debt
+): Promise<Debt> {
   return createDebt(ownerId, debt);
 }
 
 export async function saveProject(
   ownerId: string,
   project: Project
-) {
+): Promise<Project> {
   return createProject(ownerId, project);
 }
 
-export async function saveGoal(ownerId: string, goal: Goal) {
+export async function saveGoal(
+  ownerId: string,
+  goal: Goal
+): Promise<Goal> {
   return createGoal(ownerId, goal);
 }
 
 export async function saveSpace(
   ownerId: string,
   space: Space
-) {
+): Promise<Space> {
   return createSpace(ownerId, space);
 }
