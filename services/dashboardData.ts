@@ -46,11 +46,8 @@ export async function saveProject(
   return createProject(project as never);
 }
 
-export async function saveGoal(
-  _ownerId: string,
-  goal: Goal
-) {
-  return createGoal(goal as never);
+export async function saveGoal(ownerId: string, goal: Goal) {
+  return createGoal(ownerId, goal);
 }
 
 export async function saveSpace(
