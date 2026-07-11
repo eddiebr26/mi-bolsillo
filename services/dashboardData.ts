@@ -40,10 +40,10 @@ export async function saveDebt(ownerId: string, debt: Debt) {
 }
 
 export async function saveProject(
-  _ownerId: string,
+  ownerId: string,
   project: Project
 ) {
-  return createProject(project as never);
+  return createProject(ownerId, project);
 }
 
 export async function saveGoal(ownerId: string, goal: Goal) {
