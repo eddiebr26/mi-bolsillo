@@ -35,11 +35,8 @@ export async function saveMovement(
   return createMovement(ownerId, movement);
 }
 
-export async function saveDebt(
-  _ownerId: string,
-  debt: Debt
-) {
-  return createDebt(debt as never);
+export async function saveDebt(ownerId: string, debt: Debt) {
+  return createDebt(ownerId, debt);
 }
 
 export async function saveProject(
