@@ -4,7 +4,6 @@ import {
   deleteDoc,
   doc,
   getDocs,
-  orderBy,
   query,
   serverTimestamp,
   updateDoc,
@@ -18,42 +17,62 @@ const COLLECTION_NAME = "movements";
 
 export type MovementDoc = Movement;
 
-export async function listMovements(ownerId?: string): Promise<MovementDoc[]> {
-  if (!db || !ownerId) return [];
+function getDatabase() {
+  if (!db) {
+    throw new Error("Firestore no está configurado.");
+  }
 
-  const q = query(
-    collection(db, COLLECTION_NAME),
-    where("ownerId", "==", ownerId),
-    orderBy("date", "desc")
+  return db;
+}
+
+export async function listMovements(
+  ownerId?: string
+): Promise<MovementDoc[]> {
+  if (!ownerId) return [];
+
+  const firestore = getDatabase();
+
+  const movementsQuery = query(
+    collection(firestore, COLLECTION_NAME),
+    where("ownerId", "==", ownerId)
   );
 
-  const snapshot = await getDocs(q);
+  const snapshot = await getDocs(movementsQuery);
 
-  return snapshot.docs.map((document) => ({
-    ...(document.data() as Movement),
-    id: document.id,
-  }));
+  return snapshot.docs
+    .map((document) => ({
+      ...(document.data() as Movement),
+      id: document.id,
+    }))
+    .sort(
+      (a, b) =>
+        new Date(b.date).getTime() - new Date(a.date).getTime()
+    );
 }
 
 export async function createMovement(
   ownerId: string,
   movement: Movement
 ): Promise<MovementDoc> {
-  if (!db) return movement;
+  const firestore = getDatabase();
+  const now = new Date().toISOString();
 
   const payload = {
     ...movement,
     ownerId,
-    createdAt: movement.createdAt ?? new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    createdAt: movement.createdAt ?? now,
+    updatedAt: now,
     serverCreatedAt: serverTimestamp(),
   };
 
-  const docRef = await addDoc(collection(db, COLLECTION_NAME), payload);
+  const documentReference = await addDoc(
+    collection(firestore, COLLECTION_NAME),
+    payload
+  );
 
   return {
     ...payload,
-    id: docRef.id,
+    id: documentReference.id,
   } as MovementDoc;
 }
 
@@ -61,16 +80,18 @@ export async function updateMovement(
   movementId: string,
   movement: Movement
 ): Promise<void> {
-  if (!db) return;
+  const firestore = getDatabase();
 
-  await updateDoc(doc(db, COLLECTION_NAME, movementId), {
+  await updateDoc(doc(firestore, COLLECTION_NAME, movementId), {
     ...movement,
     updatedAt: new Date().toISOString(),
   });
 }
 
-export async function deleteMovement(movementId: string): Promise<void> {
-  if (!db) return;
+export async function deleteMovement(
+  movementId: string
+): Promise<void> {
+  const firestore = getDatabase();
 
-  await deleteDoc(doc(db, COLLECTION_NAME, movementId));
+  await deleteDoc(doc(firestore, COLLECTION_NAME, movementId));
 }

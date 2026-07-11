@@ -1,130 +1,110 @@
-import { createSpace } from "@/services/spaces";
-import { createMovement } from "@/services/movements";
-import { createDebt } from "@/services/debts";
-import { createProject } from "@/services/projects";
-import { createGoal } from "@/services/goals";
+import { createSpace } from "./spaces";
+import { createMovement } from "./movements";
+import { createDebt } from "./debts";
+import { createProject } from "./projects";
+import { createGoal } from "./goals";
 
 const ownerId = "demo-user";
 
 export async function seedDemoData() {
+  const now = new Date().toISOString();
+
   const spaces = [
     {
       id: "space-personal",
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      createdAt: now,
+      updatedAt: now,
       ownerId,
       name: "Personal",
       type: "personal",
       members: "Solo tú",
-      color: "from-emerald-500/20 to-emerald-400/10",
-      icon: "🧠",
+      color: "emerald",
+      icon: "👤",
     },
     {
       id: "space-couple",
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      createdAt: now,
+      updatedAt: now,
       ownerId,
-      name: "Hogar",
+      name: "Pareja",
       type: "couple",
-      members: "Tú + pareja",
-      color: "from-rose-500/20 to-pink-400/10",
+      members: "2 personas",
+      color: "rose",
       icon: "❤️",
-    },
-    {
-      id: "space-family",
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      ownerId,
-      name: "Familia",
-      type: "family",
-      members: "Todos",
-      color: "from-sky-500/20 to-cyan-400/10",
-      icon: "🏡",
-    },
-    {
-      id: "space-business",
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      ownerId,
-      name: "Negocio",
-      type: "business",
-      members: "Equipo",
-      color: "from-amber-500/20 to-orange-400/10",
-      icon: "💼",
     },
   ];
 
   for (const space of spaces) {
-    await createSpace("demo-user", space as never);
+    await createSpace(ownerId, space as never);
   }
 
-  await createMovement("demo-user", {
-    id: "m1",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-    ownerId,
+  await createMovement(ownerId, {
+    id: "movement-income-demo",
+    title: "Salario",
+    category: "Trabajo",
+    amount: 25000,
+    date: new Date().toISOString().slice(0, 10),
     type: "income",
-    title: "Transferencia recibida",
-    amount: 18000,
-    category: "Salario",
-    date: "2026-07-04",
-    createdBy: "Edili",
-    spaceId: "space-personal",
-  } as never);
-
-  await createMovement("demo-user", {
-    id: "m2",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
     ownerId,
+    createdBy: ownerId,
+    spaceId: "space-personal",
+    createdAt: now,
+    updatedAt: now,
+    tags: [],
+  });
+
+  await createMovement(ownerId, {
+    id: "movement-expense-demo",
+    title: "Internet",
+    category: "Servicios",
+    amount: 1200,
+    date: new Date().toISOString().slice(0, 10),
     type: "expense",
-    title: "Pago de renta",
-    amount: 7200,
-    category: "Hogar",
-    date: "2026-07-03",
-    createdBy: "Edili",
-    spaceId: "space-couple",
-  } as never);
+    ownerId,
+    createdBy: ownerId,
+    spaceId: "space-personal",
+    createdAt: now,
+    updatedAt: now,
+    tags: [],
+  });
 
   await createDebt({
-    id: "debt-1",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-    ownerId,
-    spaceId: "space-couple",
+    id: "debt-demo",
+    person: "Tarjeta",
+    amount: 10000,
     kind: "i_owe",
-    person: "Mateo",
-    amount: 12000,
-    paidAmount: 4000,
-    dueDate: "2026-07-10",
-    note: "Parte del viaje",
-    status: "pending",
+    dueDate: new Date().toISOString().slice(0, 10),
+    note: "Deuda de ejemplo",
+    ownerId,
+    spaceId: "space-personal",
+    createdAt: now,
+    updatedAt: now,
   } as never);
 
   await createProject({
-    id: "project-1",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    id: "project-demo",
+    name: "EVCORE",
+    description: "Proyecto de ropa urbana",
+    budget: 50000,
+    income: 0,
+    expenses: 0,
+    status: "active",
     ownerId,
     spaceId: "space-personal",
-    name: "Viaje de fin de año",
-    description: "Ahorro para vacaciones",
-    budget: 40000,
-    income: 52000,
-    expenses: 22000,
-    status: "active",
+    createdAt: now,
+    updatedAt: now,
   } as never);
 
   await createGoal({
-    id: "goal-1",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    id: "goal-demo",
+    name: "Fondo de emergencia",
+    category: "Ahorro",
+    targetAmount: 40000,
+    currentAmount: 5000,
+    deadline: new Date().toISOString().slice(0, 10),
     ownerId,
     spaceId: "space-personal",
-    name: "Fondo de emergencia",
-    targetAmount: 50000,
-    currentAmount: 18000,
-    deadline: "2026-12-31",
-    category: "Emergencias",
+    createdAt: now,
+    updatedAt: now,
   } as never);
 }
