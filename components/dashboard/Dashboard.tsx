@@ -26,6 +26,7 @@ import { MonthlyProgress } from "@/features/progress/ProgressCard";
 import { ProjectsSummary } from "@/features/projects/ProjectsSummary";
 import { ReportsSummary } from "@/features/reports/ReportsSummary";
 import { FinancialScore } from "@/features/score/FinancialScore";
+import { CreateSpaceModal } from "@/features/spaces/CreateSpaceModal";
 import { SpaceSwitcher } from "@/features/spaces/SpaceSwitcher";
 
 import { useAuth } from "@/hooks/useAuth";
@@ -38,6 +39,7 @@ import {
   saveMovement,
   saveProject,
 } from "@/services/dashboardData";
+import { createSpace } from "@/services/spaces";
 
 import type { Debt } from "@/types/debt";
 import type { Goal } from "@/types/goal";
@@ -52,12 +54,22 @@ export function Dashboard() {
     "mi-bolsillo-movements",
     []
   );
-  const [debts, setDebts] = useLocalStorage<Debt[]>("mi-bolsillo-debts", []);
+
+  const [debts, setDebts] = useLocalStorage<Debt[]>(
+    "mi-bolsillo-debts",
+    []
+  );
+
   const [projects, setProjects] = useLocalStorage<Project[]>(
     "mi-bolsillo-projects",
     []
   );
-  const [goals, setGoals] = useLocalStorage<Goal[]>("mi-bolsillo-goals", []);
+
+  const [goals, setGoals] = useLocalStorage<Goal[]>(
+    "mi-bolsillo-goals",
+    []
+  );
+
   const [spaces, setSpaces] = useLocalStorage<Space[]>(
     "mi-bolsillo-spaces",
     []
@@ -68,10 +80,13 @@ export function Dashboard() {
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
   const [isGoalModalOpen, setIsGoalModalOpen] = useState(false);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const [isCreateSpaceModalOpen, setIsCreateSpaceModalOpen] =
+    useState(false);
+
   const [activeSpaceId, setActiveSpaceId] = useState("");
 
   useEffect(() => {
-    const loadData = async () => {
+    async function loadData() {
       if (!user) return;
 
       try {
@@ -86,17 +101,26 @@ export function Dashboard() {
         if (data.spaces.length > 0) {
           setActiveSpaceId((current) => current || data.spaces[0].id);
         }
-      } catch {
+      } catch (error) {
+        console.error("No se pudo cargar el Dashboard:", error);
+
         setSpaces([]);
         setMovements([]);
         setDebts([]);
         setProjects([]);
         setGoals([]);
       }
-    };
+    }
 
     void loadData();
-  }, [user, setDebts, setGoals, setMovements, setProjects, setSpaces]);
+  }, [
+    user,
+    setDebts,
+    setGoals,
+    setMovements,
+    setProjects,
+    setSpaces,
+  ]);
 
   const activeSpace =
     spaces.find((space) => space.id === activeSpaceId) ?? spaces[0];
@@ -104,7 +128,9 @@ export function Dashboard() {
   const visibleMovements = useMemo(
     () =>
       activeSpaceId
-        ? movements.filter((movement) => movement.spaceId === activeSpaceId)
+        ? movements.filter(
+            (movement) => movement.spaceId === activeSpaceId
+          )
         : movements,
     [movements, activeSpaceId]
   );
@@ -120,7 +146,9 @@ export function Dashboard() {
   const visibleProjects = useMemo(
     () =>
       activeSpaceId
-        ? projects.filter((project) => project.spaceId === activeSpaceId)
+        ? projects.filter(
+            (project) => project.spaceId === activeSpaceId
+          )
         : projects,
     [projects, activeSpaceId]
   );
@@ -142,16 +170,28 @@ export function Dashboard() {
       .filter((movement) => movement.type === "expense")
       .reduce((total, movement) => total + movement.amount, 0);
 
-    return { balance: income - expense, income, expense };
+    return {
+      balance: income - expense,
+      income,
+      expense,
+    };
   }, [visibleMovements]);
 
   const totalDebts = useMemo(
-    () => visibleDebts.reduce((total, debt) => total + debt.amount, 0),
+    () =>
+      visibleDebts.reduce(
+        (total, debt) => total + debt.amount,
+        0
+      ),
     [visibleDebts]
   );
 
   const totalGoalsSaved = useMemo(
-    () => visibleGoals.reduce((total, goal) => total + goal.currentAmount, 0),
+    () =>
+      visibleGoals.reduce(
+        (total, goal) => total + goal.currentAmount,
+        0
+      ),
     [visibleGoals]
   );
 
@@ -167,14 +207,18 @@ export function Dashboard() {
     () =>
       visibleMovements
         .slice()
-        .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+        .sort(
+          (a, b) =>
+            new Date(b.date).getTime() -
+            new Date(a.date).getTime()
+        )
         .map((movement) => ({
           id: movement.id,
           title: movement.title,
           category: movement.category,
-          amount: `${movement.type === "income" ? "+" : "-"} RD$${movement.amount.toLocaleString(
-            "es-DO"
-          )}`,
+          amount: `${
+            movement.type === "income" ? "+" : "-"
+          } RD$${movement.amount.toLocaleString("es-DO")}`,
           date: movement.date,
           type: movement.type,
         })),
@@ -184,66 +228,111 @@ export function Dashboard() {
   async function handleAddMovement(movement: Movement) {
     if (!user) return;
 
-    const movementWithSpace = {
+    const movementWithSpace: Movement = {
       ...movement,
       ownerId: user.uid,
       createdBy: user.uid,
       spaceId: activeSpaceId || "space-personal",
     };
 
-    try {
-      await saveMovement(user.uid, movementWithSpace);
-    } finally {
-      setMovements((current) => [movementWithSpace, ...current]);
-    }
+    const savedMovement = await saveMovement(
+      user.uid,
+      movementWithSpace
+    );
+
+    setMovements((current) => [savedMovement, ...current]);
   }
 
   async function handleAddDebt(debt: Debt) {
     if (!user) return;
 
-    const debtWithSpace = {
+    const debtWithSpace: Debt = {
       ...debt,
       ownerId: user.uid,
       spaceId: activeSpaceId || "space-personal",
     };
 
-    try {
-      await saveDebt(user.uid, debtWithSpace);
-    } finally {
-      setDebts((current) => [debtWithSpace, ...current]);
-    }
+    const result = await saveDebt(user.uid, debtWithSpace);
+
+    const savedDebt: Debt =
+      typeof result === "string"
+        ? {
+            ...debtWithSpace,
+            id: result,
+          }
+        : result;
+
+    setDebts((current) => [savedDebt, ...current]);
   }
 
   async function handleAddProject(project: Project) {
     if (!user) return;
 
-    const projectWithSpace = {
+    const projectWithSpace: Project = {
       ...project,
       ownerId: user.uid,
       spaceId: activeSpaceId || "space-personal",
     };
 
-    try {
-      await saveProject(user.uid, projectWithSpace);
-    } finally {
-      setProjects((current) => [projectWithSpace, ...current]);
-    }
+    const result = await saveProject(
+      user.uid,
+      projectWithSpace
+    );
+
+    const savedProject: Project =
+      typeof result === "string"
+        ? {
+            ...projectWithSpace,
+            id: result,
+          }
+        : result;
+
+    setProjects((current) => [savedProject, ...current]);
   }
 
   async function handleAddGoal(goal: Goal) {
     if (!user) return;
 
-    const goalWithSpace = {
+    const goalWithSpace: Goal = {
       ...goal,
       ownerId: user.uid,
       spaceId: activeSpaceId || "space-personal",
     };
 
-    try {
-      await saveGoal(user.uid, goalWithSpace);
-    } finally {
-      setGoals((current) => [goalWithSpace, ...current]);
-    }
+    const result = await saveGoal(user.uid, goalWithSpace);
+
+    const savedGoal: Goal =
+      typeof result === "string"
+        ? {
+            ...goalWithSpace,
+            id: result,
+          }
+        : result;
+
+    setGoals((current) => [savedGoal, ...current]);
+  }
+
+  async function handleCreateSpace(space: Space) {
+    if (!user) return;
+
+    const savedSpace = await createSpace(user.uid, {
+      ...space,
+      ownerId: user.uid,
+    });
+
+    setSpaces((current) => {
+      const withoutTemporaryPersonal = current.filter(
+        (item) =>
+          !(
+            item.id === "space-personal" &&
+            item.ownerId === user.uid
+          )
+      );
+
+      return [savedSpace, ...withoutTemporaryPersonal];
+    });
+
+    setActiveSpaceId(savedSpace.id);
   }
 
   return (
@@ -301,11 +390,17 @@ export function Dashboard() {
             activeSpaceId={activeSpaceId}
             onSelectSpace={setActiveSpaceId}
             onInvite={() => setIsInviteModalOpen(true)}
+            onCreateSpace={() =>
+              setIsCreateSpaceModalOpen(true)
+            }
           />
 
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-sm text-slate-400">Movimientos recientes</p>
+              <p className="text-sm text-slate-400">
+                Movimientos recientes
+              </p>
+
               <h3 className="text-lg font-semibold text-white">
                 Tu historial activo
               </h3>
@@ -331,7 +426,9 @@ export function Dashboard() {
 
           <ProjectsSummary
             projects={visibleProjects}
-            onCreateProject={() => setIsProjectModalOpen(true)}
+            onCreateProject={() =>
+              setIsProjectModalOpen(true)
+            }
           />
 
           <GoalsSummary
@@ -347,24 +444,23 @@ export function Dashboard() {
           />
 
           <div className="rounded-[28px] border border-white/10 bg-slate-900/70 p-5 shadow-[0_18px_45px_rgba(0,0,0,0.25)]">
-            <p className="text-sm text-slate-400">Espacios</p>
+            <p className="text-sm text-slate-400">
+              Espacio activo
+            </p>
 
             <h3 className="mt-1 text-lg font-semibold text-white">
-              Tus bolsillos inteligentes
+              {activeSpace?.icon ?? "👤"}{" "}
+              {activeSpace?.name ?? "Personal"}
             </h3>
 
-            <div className="mt-4 space-y-3">
+            <div className="mt-4">
               <AppCard className="border border-emerald-400/15 bg-emerald-500/10 p-4">
-                <p className="font-medium text-white">Ahorro para viaje</p>
-                <p className="mt-1 text-sm text-slate-400">
-                  Meta: RD$40,000 · 62% completado
+                <p className="font-medium text-white">
+                  {activeSpace?.members ?? "Solo tú"}
                 </p>
-              </AppCard>
 
-              <AppCard className="border border-white/10 bg-slate-950/70 p-4">
-                <p className="font-medium text-white">Emergencias</p>
                 <p className="mt-1 text-sm text-slate-400">
-                  Reserva activa · RD$12,000 listos
+                  Los movimientos y estadísticas corresponden a este espacio.
                 </p>
               </AppCard>
             </div>
@@ -398,6 +494,13 @@ export function Dashboard() {
         onClose={() => setIsGoalModalOpen(false)}
         onSave={handleAddGoal}
         spaceId={activeSpaceId || "space-personal"}
+      />
+
+      <CreateSpaceModal
+        isOpen={isCreateSpaceModalOpen}
+        onClose={() => setIsCreateSpaceModalOpen(false)}
+        onSave={handleCreateSpace}
+        ownerId={user?.uid ?? ""}
       />
 
       <InviteModal
