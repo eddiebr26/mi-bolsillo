@@ -1,22 +1,36 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Download, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import {
+  Download,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
 
-import { Badge } from "@/components/ui/Badge";
 import { AppCard } from "@/components/ui/AppCard";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/hooks/useAuth";
 import {
   createMovement as createMovementService,
   deleteMovement as deleteMovementService,
-  listMovements,
+  subscribeToMovements,
   updateMovement as updateMovementService,
 } from "@/services/movements";
 import type { Movement } from "@/types/movement";
 
 type FilterType = "all" | "income" | "expense";
-type SortType = "newest" | "oldest" | "highest" | "lowest" | "az" | "za";
+
+type SortType =
+  | "newest"
+  | "oldest"
+  | "highest"
+  | "lowest"
+  | "az"
+  | "za";
 
 type DraftMovement = {
   title: string;
@@ -30,202 +44,355 @@ function getToday() {
   return new Date().toISOString().slice(0, 10);
 }
 
-const emptyDraft: DraftMovement = {
-  title: "",
-  category: "",
-  amount: 0,
-  date: getToday(),
-  type: "expense",
-};
+function createEmptyDraft(): DraftMovement {
+  return {
+    title: "",
+    category: "",
+    amount: 0,
+    date: getToday(),
+    type: "expense",
+  };
+}
 
 export default function MovementsPage() {
   const { user } = useAuth();
 
   const [movements, setMovements] = useState<Movement[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [firebaseError, setFirebaseError] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
-  const [filterType, setFilterType] = useState<FilterType>("all");
-  const [sortType, setSortType] = useState<SortType>("newest");
-  const [editing, setEditing] = useState<Movement | null>(null);
-  const [deleting, setDeleting] = useState<Movement | null>(null);
+  const [filterType, setFilterType] =
+    useState<FilterType>("all");
+  const [sortType, setSortType] =
+    useState<SortType>("newest");
+
+  const [editing, setEditing] =
+    useState<Movement | null>(null);
+
+  const [deleting, setDeleting] =
+    useState<Movement | null>(null);
+
   const [creating, setCreating] = useState(false);
-  const [draft, setDraft] = useState<DraftMovement>(emptyDraft);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const [draft, setDraft] =
+    useState<DraftMovement>(createEmptyDraft);
 
   useEffect(() => {
-    async function loadMovements() {
-      if (!user) {
-        setMovements([]);
-        setIsLoading(false);
-        return;
-      }
-
-      setIsLoading(true);
-
-      try {
-        const data = await listMovements(user.uid);
-        setMovements(data);
-      } finally {
-        setIsLoading(false);
-      }
+    if (!user) {
+      setMovements([]);
+      setIsLoading(false);
+      return;
     }
 
-    void loadMovements();
+    setIsLoading(true);
+    setFirebaseError(null);
+
+    const unsubscribe = subscribeToMovements(
+      user.uid,
+      (data) => {
+        setMovements(data);
+        setIsLoading(false);
+      },
+      (error) => {
+        setFirebaseError(
+          error.message || "No se pudieron cargar los movimientos."
+        );
+        setIsLoading(false);
+      }
+    );
+
+    return unsubscribe;
   }, [user]);
 
   const totals = useMemo(() => {
-    const incomeItems = movements.filter((m) => m.type === "income");
-    const expenseItems = movements.filter((m) => m.type === "expense");
+    const incomeItems = movements.filter(
+      (movement) => movement.type === "income"
+    );
 
-    const income = incomeItems.reduce((t, m) => t + m.amount, 0);
-    const expenses = expenseItems.reduce((t, m) => t + m.amount, 0);
+    const expenseItems = movements.filter(
+      (movement) => movement.type === "expense"
+    );
+
+    const income = incomeItems.reduce(
+      (total, movement) => total + movement.amount,
+      0
+    );
+
+    const expenses = expenseItems.reduce(
+      (total, movement) => total + movement.amount,
+      0
+    );
 
     return {
       income,
       expenses,
       balance: income - expenses,
       count: movements.length,
-      avgIncome: incomeItems.length ? income / incomeItems.length : 0,
-      avgExpense: expenseItems.length ? expenses / expenseItems.length : 0,
+      avgIncome:
+        incomeItems.length > 0
+          ? income / incomeItems.length
+          : 0,
+      avgExpense:
+        expenseItems.length > 0
+          ? expenses / expenseItems.length
+          : 0,
     };
   }, [movements]);
 
   const filteredMovements = useMemo(() => {
+    const normalizedSearch = search.trim().toLowerCase();
+
     return movements
       .filter((movement) => {
         const matchesSearch =
-          movement.title.toLowerCase().includes(search.toLowerCase()) ||
-          movement.category.toLowerCase().includes(search.toLowerCase());
+          movement.title
+            .toLowerCase()
+            .includes(normalizedSearch) ||
+          movement.category
+            .toLowerCase()
+            .includes(normalizedSearch);
 
         const matchesType =
-          filterType === "all" || movement.type === filterType;
+          filterType === "all" ||
+          movement.type === filterType;
 
         return matchesSearch && matchesType;
       })
       .sort((a, b) => {
         if (sortType === "newest") {
-          return new Date(b.date).getTime() - new Date(a.date).getTime();
+          return (
+            new Date(b.date).getTime() -
+            new Date(a.date).getTime()
+          );
         }
 
         if (sortType === "oldest") {
-          return new Date(a.date).getTime() - new Date(b.date).getTime();
+          return (
+            new Date(a.date).getTime() -
+            new Date(b.date).getTime()
+          );
         }
 
-        if (sortType === "highest") return b.amount - a.amount;
-        if (sortType === "lowest") return a.amount - b.amount;
-        if (sortType === "az") return a.title.localeCompare(b.title);
+        if (sortType === "highest") {
+          return b.amount - a.amount;
+        }
+
+        if (sortType === "lowest") {
+          return a.amount - b.amount;
+        }
+
+        if (sortType === "az") {
+          return a.title.localeCompare(b.title);
+        }
 
         return b.title.localeCompare(a.title);
       });
   }, [movements, search, filterType, sortType]);
 
-  async function createMovement() {
-    if (!user) return;
+  async function handleCreateMovement() {
+    if (!user || isSaving) return;
 
-    if (!draft.title.trim() || !draft.category.trim() || draft.amount <= 0) {
-      alert("Completa título, categoría y monto.");
+    if (
+      !draft.title.trim() ||
+      !draft.category.trim() ||
+      draft.amount <= 0
+    ) {
+      alert("Completa el título, la categoría y el monto.");
       return;
     }
 
-    const newMovement: Movement = {
-      id: crypto.randomUUID(),
-      title: draft.title.trim(),
-      category: draft.category.trim(),
-      amount: draft.amount,
-      date: draft.date,
-      type: draft.type,
-      createdBy: user.uid,
-      ownerId: user.uid,
-      spaceId: "space-personal",
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      tags: [],
-    };
+    setIsSaving(true);
+    setFirebaseError(null);
 
-    const savedMovement = await createMovementService(user.uid, newMovement);
+    try {
+      const now = new Date().toISOString();
 
-    setMovements((current) => [savedMovement, ...current]);
-    setDraft({ ...emptyDraft, date: getToday() });
-    setCreating(false);
+      const movement: Movement = {
+        id: crypto.randomUUID(),
+        title: draft.title.trim(),
+        category: draft.category.trim(),
+        amount: draft.amount,
+        date: draft.date,
+        type: draft.type,
+        ownerId: user.uid,
+        createdBy: user.uid,
+        spaceId: "space-personal",
+        createdAt: now,
+        updatedAt: now,
+        tags: [],
+      };
+
+      await createMovementService(user.uid, movement);
+
+      setDraft(createEmptyDraft());
+      setCreating(false);
+    } catch (error) {
+      setFirebaseError(
+        error instanceof Error
+          ? error.message
+          : "No se pudo crear el movimiento."
+      );
+    } finally {
+      setIsSaving(false);
+    }
   }
 
-  async function updateMovement() {
-    if (!editing) return;
+  async function handleUpdateMovement() {
+    if (!editing || isSaving) return;
 
-    const updatedMovement: Movement = {
-      ...editing,
-      updatedAt: new Date().toISOString(),
-    };
+    if (
+      !editing.title.trim() ||
+      !editing.category.trim() ||
+      editing.amount <= 0
+    ) {
+      alert("Completa el título, la categoría y el monto.");
+      return;
+    }
 
-    await updateMovementService(updatedMovement.id, updatedMovement);
+    setIsSaving(true);
+    setFirebaseError(null);
 
-    setMovements((current) =>
-      current.map((movement) =>
-        movement.id === updatedMovement.id ? updatedMovement : movement
-      )
-    );
+    try {
+      await updateMovementService(editing.id, {
+        ...editing,
+        title: editing.title.trim(),
+        category: editing.category.trim(),
+        updatedAt: new Date().toISOString(),
+      });
 
-    setEditing(null);
+      setEditing(null);
+    } catch (error) {
+      setFirebaseError(
+        error instanceof Error
+          ? error.message
+          : "No se pudo actualizar el movimiento."
+      );
+    } finally {
+      setIsSaving(false);
+    }
   }
 
-  async function confirmDelete() {
-    if (!deleting) return;
+  async function handleDeleteMovement() {
+    if (!deleting || isSaving) return;
 
-    await deleteMovementService(deleting.id);
+    setIsSaving(true);
+    setFirebaseError(null);
 
-    setMovements((current) =>
-      current.filter((movement) => movement.id !== deleting.id)
-    );
-
-    setDeleting(null);
+    try {
+      await deleteMovementService(deleting.id);
+      setDeleting(null);
+    } catch (error) {
+      setFirebaseError(
+        error instanceof Error
+          ? error.message
+          : "No se pudo eliminar el movimiento."
+      );
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   return (
     <main className="min-h-screen bg-[#07111f] px-4 py-8 text-white">
       <section className="mx-auto max-w-6xl">
-        <Badge>Movimientos Premium</Badge>
+        <Badge>Movimientos en tiempo real</Badge>
 
         <div className="mt-4 flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
-            <h1 className="text-4xl font-black">Movimientos</h1>
+            <h1 className="text-4xl font-black">
+              Movimientos
+            </h1>
+
             <p className="mt-2 text-slate-400">
-              Crea, busca, filtra, ordena, edita y controla tu dinero.
+              Tus ingresos y gastos se sincronizan automáticamente
+              con Firestore.
             </p>
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => setCreating(true)}>
-              <Plus size={17} /> Nuevo
+            <Button
+              type="button"
+              onClick={() => setCreating(true)}
+            >
+              <Plus size={17} />
+              Nuevo
             </Button>
 
-            <Button variant="ghost">
-              <Download size={17} /> PDF
+            <Button type="button" variant="ghost">
+              <Download size={17} />
+              PDF
             </Button>
 
-            <Button variant="ghost">
-              <Download size={17} /> Excel
+            <Button type="button" variant="ghost">
+              <Download size={17} />
+              Excel
             </Button>
           </div>
         </div>
 
+        {firebaseError ? (
+          <AppCard className="mt-6 border border-red-400/20 bg-red-500/10">
+            <p className="text-sm text-red-200">
+              {firebaseError}
+            </p>
+          </AppCard>
+        ) : null}
+
         <div className="mt-8 grid gap-4 md:grid-cols-3">
-          <Summary title="Ingresos" value={totals.income} color="text-emerald-300" />
-          <Summary title="Gastos" value={totals.expenses} color="text-red-300" />
-          <Summary title="Balance" value={totals.balance} color="text-sky-300" />
+          <Summary
+            title="Ingresos"
+            value={totals.income}
+            color="text-emerald-300"
+          />
+
+          <Summary
+            title="Gastos"
+            value={totals.expenses}
+            color="text-red-300"
+          />
+
+          <Summary
+            title="Balance"
+            value={totals.balance}
+            color="text-sky-300"
+          />
         </div>
 
         <div className="mt-4 grid gap-4 md:grid-cols-3">
-          <Summary title="Movimientos" value={totals.count} color="text-white" isMoney={false} />
-          <Summary title="Promedio ingresos" value={totals.avgIncome} color="text-emerald-300" />
-          <Summary title="Promedio gastos" value={totals.avgExpense} color="text-red-300" />
+          <Summary
+            title="Movimientos"
+            value={totals.count}
+            color="text-white"
+            isMoney={false}
+          />
+
+          <Summary
+            title="Promedio de ingresos"
+            value={totals.avgIncome}
+            color="text-emerald-300"
+          />
+
+          <Summary
+            title="Promedio de gastos"
+            value={totals.avgExpense}
+            color="text-red-300"
+          />
         </div>
 
         <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_auto_auto]">
           <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-slate-950/70 px-4 py-3">
-            <Search size={18} className="text-slate-500" />
+            <Search
+              size={18}
+              className="text-slate-500"
+            />
+
             <input
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) =>
+                setSearch(event.target.value)
+              }
               placeholder="Buscar por título o categoría..."
               className="w-full bg-transparent text-sm text-white outline-none"
             />
@@ -233,7 +400,11 @@ export default function MovementsPage() {
 
           <select
             value={filterType}
-            onChange={(event) => setFilterType(event.target.value as FilterType)}
+            onChange={(event) =>
+              setFilterType(
+                event.target.value as FilterType
+              )
+            }
             className="input"
           >
             <option value="all">Todos</option>
@@ -243,7 +414,9 @@ export default function MovementsPage() {
 
           <select
             value={sortType}
-            onChange={(event) => setSortType(event.target.value as SortType)}
+            onChange={(event) =>
+              setSortType(event.target.value as SortType)
+            }
             className="input"
           >
             <option value="newest">Más reciente</option>
@@ -257,15 +430,17 @@ export default function MovementsPage() {
 
         {isLoading ? (
           <AppCard className="mt-6">
-            <p className="text-slate-300">Cargando movimientos...</p>
+            <p className="text-slate-300">
+              Sincronizando movimientos...
+            </p>
           </AppCard>
-        ) : null}
-
-        {!isLoading ? (
+        ) : (
           <div className="mt-6 space-y-3">
             {filteredMovements.length === 0 ? (
               <AppCard>
-                <p className="text-slate-300">No hay movimientos para mostrar.</p>
+                <p className="text-slate-300">
+                  No hay movimientos para mostrar.
+                </p>
               </AppCard>
             ) : (
               filteredMovements.map((movement) => (
@@ -274,7 +449,10 @@ export default function MovementsPage() {
                   className="flex items-center justify-between gap-4"
                 >
                   <div>
-                    <p className="font-bold text-white">{movement.title}</p>
+                    <p className="font-bold text-white">
+                      {movement.title}
+                    </p>
+
                     <p className="text-sm text-slate-400">
                       {movement.category} · {movement.date}
                     </p>
@@ -288,22 +466,31 @@ export default function MovementsPage() {
                           : "font-black text-red-300"
                       }
                     >
-                      {movement.type === "income" ? "+" : "-"} RD$
-                      {movement.amount.toLocaleString("es-DO")}
+                      {movement.type === "income"
+                        ? "+"
+                        : "-"}{" "}
+                      RD$
+                      {movement.amount.toLocaleString(
+                        "es-DO"
+                      )}
                     </p>
 
                     <button
                       type="button"
-                      onClick={() => setEditing(movement)}
-                      className="rounded-xl bg-white/10 p-2 text-slate-300"
+                      onClick={() =>
+                        setEditing(movement)
+                      }
+                      className="rounded-xl bg-white/10 p-2 text-slate-300 transition hover:bg-white/15"
                     >
                       <Pencil size={17} />
                     </button>
 
                     <button
                       type="button"
-                      onClick={() => setDeleting(movement)}
-                      className="rounded-xl bg-red-500/10 p-2 text-red-300"
+                      onClick={() =>
+                        setDeleting(movement)
+                      }
+                      className="rounded-xl bg-red-500/10 p-2 text-red-300 transition hover:bg-red-500/20"
                     >
                       <Trash2 size={17} />
                     </button>
@@ -312,18 +499,24 @@ export default function MovementsPage() {
               ))
             )}
           </div>
-        ) : null}
+        )}
       </section>
 
-      {creating && (
-        <Modal title="Nuevo movimiento" onClose={() => setCreating(false)}>
+      {creating ? (
+        <Modal
+          title="Nuevo movimiento"
+          onClose={() => setCreating(false)}
+        >
           <div className="grid gap-4 md:grid-cols-2">
             <input
               className="input"
               placeholder="Título"
               value={draft.title}
               onChange={(event) =>
-                setDraft({ ...draft, title: event.target.value })
+                setDraft({
+                  ...draft,
+                  title: event.target.value,
+                })
               }
             />
 
@@ -332,17 +525,24 @@ export default function MovementsPage() {
               placeholder="Categoría"
               value={draft.category}
               onChange={(event) =>
-                setDraft({ ...draft, category: event.target.value })
+                setDraft({
+                  ...draft,
+                  category: event.target.value,
+                })
               }
             />
 
             <input
               className="input"
               type="number"
+              min="0"
               placeholder="Monto"
               value={draft.amount}
               onChange={(event) =>
-                setDraft({ ...draft, amount: Number(event.target.value) })
+                setDraft({
+                  ...draft,
+                  amount: Number(event.target.value),
+                })
               }
             />
 
@@ -351,7 +551,10 @@ export default function MovementsPage() {
               type="date"
               value={draft.date}
               onChange={(event) =>
-                setDraft({ ...draft, date: event.target.value })
+                setDraft({
+                  ...draft,
+                  date: event.target.value,
+                })
               }
             />
 
@@ -361,7 +564,9 @@ export default function MovementsPage() {
               onChange={(event) =>
                 setDraft({
                   ...draft,
-                  type: event.target.value as "income" | "expense",
+                  type: event.target.value as
+                    | "income"
+                    | "expense",
                 })
               }
             >
@@ -370,20 +575,32 @@ export default function MovementsPage() {
             </select>
           </div>
 
-          <Button className="mt-5 w-full" onClick={createMovement}>
-            Guardar movimiento
+          <Button
+            className="mt-5 w-full"
+            onClick={handleCreateMovement}
+            disabled={isSaving}
+          >
+            {isSaving
+              ? "Guardando..."
+              : "Guardar movimiento"}
           </Button>
         </Modal>
-      )}
+      ) : null}
 
-      {editing && (
-        <Modal title="Editar movimiento" onClose={() => setEditing(null)}>
+      {editing ? (
+        <Modal
+          title="Editar movimiento"
+          onClose={() => setEditing(null)}
+        >
           <div className="grid gap-4 md:grid-cols-2">
             <input
               className="input"
               value={editing.title}
               onChange={(event) =>
-                setEditing({ ...editing, title: event.target.value })
+                setEditing({
+                  ...editing,
+                  title: event.target.value,
+                })
               }
             />
 
@@ -391,16 +608,23 @@ export default function MovementsPage() {
               className="input"
               value={editing.category}
               onChange={(event) =>
-                setEditing({ ...editing, category: event.target.value })
+                setEditing({
+                  ...editing,
+                  category: event.target.value,
+                })
               }
             />
 
             <input
               className="input"
               type="number"
+              min="0"
               value={editing.amount}
               onChange={(event) =>
-                setEditing({ ...editing, amount: Number(event.target.value) })
+                setEditing({
+                  ...editing,
+                  amount: Number(event.target.value),
+                })
               }
             />
 
@@ -409,7 +633,10 @@ export default function MovementsPage() {
               type="date"
               value={editing.date}
               onChange={(event) =>
-                setEditing({ ...editing, date: event.target.value })
+                setEditing({
+                  ...editing,
+                  date: event.target.value,
+                })
               }
             />
 
@@ -419,7 +646,9 @@ export default function MovementsPage() {
               onChange={(event) =>
                 setEditing({
                   ...editing,
-                  type: event.target.value as "income" | "expense",
+                  type: event.target.value as
+                    | "income"
+                    | "expense",
                 })
               }
             >
@@ -428,34 +657,52 @@ export default function MovementsPage() {
             </select>
           </div>
 
-          <Button className="mt-5 w-full" onClick={updateMovement}>
-            Guardar cambios
+          <Button
+            className="mt-5 w-full"
+            onClick={handleUpdateMovement}
+            disabled={isSaving}
+          >
+            {isSaving
+              ? "Guardando..."
+              : "Guardar cambios"}
           </Button>
         </Modal>
-      )}
+      ) : null}
 
-      {deleting && (
-        <Modal title="Eliminar movimiento" onClose={() => setDeleting(null)}>
+      {deleting ? (
+        <Modal
+          title="Eliminar movimiento"
+          onClose={() => setDeleting(null)}
+        >
           <p className="text-slate-300">
-            ¿Seguro que quieres eliminar <strong>{deleting.title}</strong>? Esta
-            acción no se puede deshacer.
+            ¿Seguro que quieres eliminar{" "}
+            <strong>{deleting.title}</strong>? Esta acción
+            no se puede deshacer.
           </p>
 
           <div className="mt-5 flex gap-3">
             <Button
+              type="button"
               variant="ghost"
               className="w-full"
               onClick={() => setDeleting(null)}
+              disabled={isSaving}
             >
               Cancelar
             </Button>
 
-            <Button variant="danger" className="w-full" onClick={confirmDelete}>
-              Eliminar
+            <Button
+              type="button"
+              variant="danger"
+              className="w-full"
+              onClick={handleDeleteMovement}
+              disabled={isSaving}
+            >
+              {isSaving ? "Eliminando..." : "Eliminar"}
             </Button>
           </div>
         </Modal>
-      )}
+      ) : null}
     </main>
   );
 }
@@ -473,9 +720,18 @@ function Summary({
 }) {
   return (
     <AppCard>
-      <p className="text-sm text-slate-400">{title}</p>
-      <h2 className={`mt-2 text-3xl font-black ${color}`}>
-        {isMoney ? `RD$${value.toLocaleString("es-DO")}` : value}
+      <p className="text-sm text-slate-400">
+        {title}
+      </p>
+
+      <h2
+        className={`mt-2 text-3xl font-black ${color}`}
+      >
+        {isMoney
+          ? `RD$${value.toLocaleString("es-DO", {
+              maximumFractionDigits: 2,
+            })}`
+          : value}
       </h2>
     </AppCard>
   );
@@ -494,11 +750,14 @@ function Modal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm">
       <div className="w-full max-w-xl rounded-[32px] border border-white/10 bg-slate-950 p-6 shadow-2xl">
         <div className="mb-5 flex items-center justify-between">
-          <h2 className="text-2xl font-black">{title}</h2>
+          <h2 className="text-2xl font-black">
+            {title}
+          </h2>
+
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl bg-white/10 p-2 text-slate-300"
+            className="rounded-xl bg-white/10 p-2 text-slate-300 transition hover:bg-white/15"
           >
             <X size={18} />
           </button>
