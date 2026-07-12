@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   Bot,
   Send,
@@ -20,6 +20,11 @@ type ChatMessage = {
   content: string;
 };
 
+type AssistantResponse = {
+  answer?: string;
+  error?: string;
+};
+
 const currencyFormatter = new Intl.NumberFormat("es-DO", {
   style: "currency",
   currency: "DOP",
@@ -34,10 +39,12 @@ const quickQuestions = [
 ];
 
 export default function AssistantPage() {
-  const { loading, debts, budgets, goals } = useData();
+  const { loading } = useData();
   const stats = useStatistics();
 
   const [question, setQuestion] = useState("");
+  const [isSending, setIsSending] = useState(false);
+
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: "welcome",
@@ -47,224 +54,10 @@ export default function AssistantPage() {
     },
   ]);
 
-  const financialContext = useMemo(() => {
-    const pendingDebts = debts
-      .filter(
-        (debt) =>
-          debt.kind === "i_owe" &&
-          debt.status === "pending"
-      )
-      .map((debt) => ({
-        ...debt,
-        remaining: Math.max(
-          debt.amount - debt.paidAmount,
-          0
-        ),
-      }))
-      .sort((a, b) => {
-        const firstDate = new Date(
-          `${a.dueDate}T00:00:00`
-        ).getTime();
-
-        const secondDate = new Date(
-          `${b.dueDate}T00:00:00`
-        ).getTime();
-
-        return firstDate - secondDate;
-      });
-
-    const exceededBudgets = budgets.filter(
-      (budget) =>
-        budget.amount > 0 &&
-        budget.spent >= budget.amount
-    );
-
-    const nearLimitBudgets = budgets.filter((budget) => {
-      if (budget.amount <= 0) return false;
-
-      const usage = budget.spent / budget.amount;
-
-      return usage >= 0.8 && usage < 1;
-    });
-
-    const closestGoal = goals
-      .filter(
-        (goal) =>
-          goal.targetAmount > 0 &&
-          goal.currentAmount < goal.targetAmount
-      )
-      .map((goal) => ({
-        ...goal,
-        progress:
-          (goal.currentAmount / goal.targetAmount) * 100,
-      }))
-      .sort((a, b) => b.progress - a.progress)[0];
-
-    return {
-      pendingDebts,
-      exceededBudgets,
-      nearLimitBudgets,
-      closestGoal,
-    };
-  }, [debts, budgets, goals]);
-
-  function generateAnswer(input: string) {
-    const normalized = input.trim().toLowerCase();
-
-    if (!normalized) {
-      return "Escribe una pregunta para analizar tus finanzas.";
-    }
-
-    if (
-      normalized.includes("cuánto puedo gastar") ||
-      normalized.includes("cuanto puedo gastar") ||
-      normalized.includes("gastar esta semana")
-    ) {
-      const availableMonthly = Math.max(
-        stats.balance - stats.debtsToPay,
-        0
-      );
-
-      const weeklyAmount = availableMonthly / 4;
-
-      if (availableMonthly <= 0) {
-        return `Ahora mismo no tienes dinero libre después de considerar tus gastos y deudas. Tu balance es ${currencyFormatter.format(
-          stats.balance
-        )} y tienes ${currencyFormatter.format(
-          stats.debtsToPay
-        )} pendiente por pagar.`;
-      }
-
-      return `Tomando tu balance actual y tus deudas pendientes, podrías limitar tus gastos semanales a aproximadamente ${currencyFormatter.format(
-        weeklyAmount
-      )}. Este cálculo es conservador y no incluye gastos futuros todavía no registrados.`;
-    }
-
-    if (
-      normalized.includes("qué deuda") ||
-      normalized.includes("que deuda") ||
-      normalized.includes("deuda pago primero") ||
-      normalized.includes("pagar primero")
-    ) {
-      const firstDebt =
-        financialContext.pendingDebts[0];
-
-      if (!firstDebt) {
-        return "No tienes deudas pendientes registradas.";
-      }
-
-      return `La primera deuda que deberías atender es ${firstDebt.person}, con ${currencyFormatter.format(
-        firstDebt.remaining
-      )} pendiente y fecha de vencimiento ${firstDebt.dueDate}. Estoy priorizando la deuda con vencimiento más cercano.`;
-    }
-
-    if (
-      normalized.includes("cómo están mis finanzas") ||
-      normalized.includes("como estan mis finanzas") ||
-      normalized.includes("estado financiero") ||
-      normalized.includes("resumen")
-    ) {
-      const status =
-        stats.balance >= 0
-          ? "positivo"
-          : "negativo";
-
-      return `Tu balance es ${status}: ${currencyFormatter.format(
-        stats.balance
-      )}. Has registrado ${currencyFormatter.format(
-        stats.income
-      )} en ingresos y ${currencyFormatter.format(
-        stats.expenses
-      )} en gastos. Tu tasa de ahorro es ${stats.savingsRate}% y tu score financiero es ${stats.score} de 1000.`;
-    }
-
-    if (
-      normalized.includes("ahorrar más") ||
-      normalized.includes("ahorrar mas") ||
-      normalized.includes("cómo ahorro") ||
-      normalized.includes("como ahorro")
-    ) {
-      if (
-        financialContext.exceededBudgets.length > 0
-      ) {
-        const names =
-          financialContext.exceededBudgets
-            .slice(0, 3)
-            .map((budget) => budget.name)
-            .join(", ");
-
-        return `Empieza reduciendo gastos en estos presupuestos excedidos: ${names}. Tu tasa de ahorro actual es ${stats.savingsRate}%.`;
-      }
-
-      if (
-        financialContext.nearLimitBudgets.length > 0
-      ) {
-        const names =
-          financialContext.nearLimitBudgets
-            .slice(0, 3)
-            .map((budget) => budget.name)
-            .join(", ");
-
-        return `Vigila estos presupuestos porque están cerca del límite: ${names}. Evitar nuevos gastos allí puede ayudarte a ahorrar más.`;
-      }
-
-      return `Tu tasa de ahorro actual es ${stats.savingsRate}%. Para mejorarla, intenta separar al menos el 20% de cada ingreso antes de gastar.`;
-    }
-
-    if (
-      normalized.includes("meta") ||
-      normalized.includes("objetivo")
-    ) {
-      const goal = financialContext.closestGoal;
-
-      if (!goal) {
-        return "No tienes metas pendientes registradas.";
-      }
-
-      const remaining = Math.max(
-        goal.targetAmount - goal.currentAmount,
-        0
-      );
-
-      return `Tu meta más avanzada es ${goal.name}, con ${Math.round(
-        goal.progress
-      )}% completado. Te faltan ${currencyFormatter.format(
-        remaining
-      )} para alcanzarla.`;
-    }
-
-    if (
-      normalized.includes("presupuesto") ||
-      normalized.includes("pasé del límite") ||
-      normalized.includes("pase del limite")
-    ) {
-      if (
-        financialContext.exceededBudgets.length === 0 &&
-        financialContext.nearLimitBudgets.length === 0
-      ) {
-        return "No detecté presupuestos excedidos ni cerca del límite.";
-      }
-
-      const exceeded =
-        financialContext.exceededBudgets.length;
-
-      const near =
-        financialContext.nearLimitBudgets.length;
-
-      return `Tienes ${exceeded} presupuesto(s) excedido(s) y ${near} cerca del límite. Revisa primero los excedidos para evitar aumentar el déficit.`;
-    }
-
-    return `Actualmente tienes un balance de ${currencyFormatter.format(
-      stats.balance
-    )}, una tasa de ahorro de ${stats.savingsRate}% y ${currencyFormatter.format(
-      stats.debtsToPay
-    )} pendiente en deudas. Puedes preguntarme cuánto gastar, qué deuda pagar, cómo ahorrar o cómo avanzan tus metas.`;
-  }
-
-  function submitQuestion(value?: string) {
+  async function submitQuestion(value?: string) {
     const text = (value ?? question).trim();
 
-    if (!text) return;
+    if (!text || isSending) return;
 
     const userMessage: ChatMessage = {
       id: crypto.randomUUID(),
@@ -272,19 +65,71 @@ export default function AssistantPage() {
       content: text,
     };
 
-    const assistantMessage: ChatMessage = {
-      id: crypto.randomUUID(),
-      role: "assistant",
-      content: generateAnswer(text),
-    };
-
-    setMessages((current) => [
-      ...current,
-      userMessage,
-      assistantMessage,
-    ]);
-
+    setMessages((current) => [...current, userMessage]);
     setQuestion("");
+    setIsSending(true);
+
+    try {
+      const response = await fetch("/api/assistant", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+  question: text,
+  history: messages.slice(-10),
+  context: {
+            balance: stats.balance,
+            income: stats.income,
+            expenses: stats.expenses,
+            savingsRate: stats.savingsRate,
+            debtsToPay: stats.debtsToPay,
+            debtsToReceive: stats.debtsToReceive,
+            goalsProgress: stats.goalsProgress,
+            budgetsTotal: stats.budgetsTotal,
+            budgetsSpent: stats.budgetsSpent,
+            score: stats.score,
+          },
+        }),
+      });
+
+      const data = (await response.json()) as AssistantResponse;
+
+      if (!response.ok) {
+        throw new Error(
+          data.error || "No se pudo consultar a Bolsi."
+        );
+      }
+
+      const assistantMessage: ChatMessage = {
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content:
+          data.answer ||
+          "No pude generar una respuesta en este momento.",
+      };
+
+      setMessages((current) => [
+        ...current,
+        assistantMessage,
+      ]);
+    } catch (error) {
+      const assistantMessage: ChatMessage = {
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content:
+          error instanceof Error
+            ? error.message
+            : "Ocurrió un error consultando a Bolsi.",
+      };
+
+      setMessages((current) => [
+        ...current,
+        assistantMessage,
+      ]);
+    } finally {
+      setIsSending(false);
+    }
   }
 
   if (loading) {
@@ -338,13 +183,13 @@ export default function AssistantPage() {
                   }`}
                 >
                   {message.role === "assistant" ? (
-                    <div className="mt-1 rounded-xl bg-emerald-500/15 p-2 text-emerald-300">
+                    <div className="mt-1 h-fit rounded-xl bg-emerald-500/15 p-2 text-emerald-300">
                       <Sparkles size={16} />
                     </div>
                   ) : null}
 
                   <div
-                    className={`max-w-[85%] rounded-3xl px-4 py-3 text-sm leading-6 ${
+                    className={`max-w-[85%] whitespace-pre-wrap rounded-3xl px-4 py-3 text-sm leading-6 ${
                       message.role === "user"
                         ? "bg-emerald-500 text-slate-950"
                         : "border border-white/10 bg-slate-950/70 text-slate-300"
@@ -354,12 +199,24 @@ export default function AssistantPage() {
                   </div>
 
                   {message.role === "user" ? (
-                    <div className="mt-1 rounded-xl bg-white/10 p-2 text-slate-300">
+                    <div className="mt-1 h-fit rounded-xl bg-white/10 p-2 text-slate-300">
                       <UserRound size={16} />
                     </div>
                   ) : null}
                 </div>
               ))}
+
+              {isSending ? (
+                <div className="flex items-center gap-3">
+                  <div className="rounded-xl bg-emerald-500/15 p-2 text-emerald-300">
+                    <Sparkles size={16} />
+                  </div>
+
+                  <div className="rounded-3xl border border-white/10 bg-slate-950/70 px-4 py-3 text-sm text-slate-400">
+                    Bolsi está analizando tus finanzas...
+                  </div>
+                </div>
+              ) : null}
             </div>
 
             <div className="flex gap-3 border-t border-white/10 pt-4">
@@ -369,18 +226,24 @@ export default function AssistantPage() {
                   setQuestion(event.target.value)
                 }
                 onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    submitQuestion();
+                  if (
+                    event.key === "Enter" &&
+                    !event.shiftKey
+                  ) {
+                    event.preventDefault();
+                    void submitQuestion();
                   }
                 }}
+                disabled={isSending}
                 placeholder="Pregúntale algo a Bolsi..."
-                className="min-w-0 flex-1 rounded-2xl border border-white/10 bg-slate-950 px-4 py-3 text-sm text-white outline-none"
+                className="min-w-0 flex-1 rounded-2xl border border-white/10 bg-slate-950 px-4 py-3 text-sm text-white outline-none disabled:opacity-50"
               />
 
               <button
                 type="button"
-                onClick={() => submitQuestion()}
-                className="rounded-2xl bg-emerald-500 p-3 text-slate-950"
+                onClick={() => void submitQuestion()}
+                disabled={isSending || !question.trim()}
+                className="rounded-2xl bg-emerald-500 p-3 text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Send size={20} />
               </button>
@@ -437,8 +300,11 @@ export default function AssistantPage() {
                   <button
                     key={item}
                     type="button"
-                    onClick={() => submitQuestion(item)}
-                    className="w-full rounded-2xl border border-white/10 bg-slate-950/60 p-3 text-left text-sm text-slate-300 transition hover:border-emerald-400/30"
+                    disabled={isSending}
+                    onClick={() =>
+                      void submitQuestion(item)
+                    }
+                    className="w-full rounded-2xl border border-white/10 bg-slate-950/60 p-3 text-left text-sm text-slate-300 transition hover:border-emerald-400/30 disabled:opacity-40"
                   >
                     {item}
                   </button>
