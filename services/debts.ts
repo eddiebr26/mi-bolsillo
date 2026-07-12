@@ -4,10 +4,12 @@ import {
   deleteDoc,
   doc,
   getDocs,
+  onSnapshot,
   query,
   serverTimestamp,
   updateDoc,
   where,
+  type Unsubscribe,
 } from "firebase/firestore";
 
 import { db } from "@/lib/firebase/firebase";
@@ -23,6 +25,15 @@ function getDatabase() {
   return db;
 }
 
+function sortDebts(debts: Debt[]): Debt[] {
+  return [...debts].sort((a, b) => {
+    const firstDate = new Date(a.dueDate).getTime();
+    const secondDate = new Date(b.dueDate).getTime();
+
+    return firstDate - secondDate;
+  });
+}
+
 export async function listDebts(ownerId?: string): Promise<Debt[]> {
   if (!ownerId) return [];
 
@@ -35,25 +46,48 @@ export async function listDebts(ownerId?: string): Promise<Debt[]> {
 
   const snapshot = await getDocs(debtsQuery);
 
-  return snapshot.docs
-    .map((document) => ({
-      ...(document.data() as Debt),
-      id: document.id,
-    }))
-    .sort(
-      (a, b) =>
-        new Date(a.dueDate).getTime() -
-        new Date(b.dueDate).getTime()
-    );
+  const debts = snapshot.docs.map((document) => ({
+    ...(document.data() as Debt),
+    id: document.id,
+  }));
+
+  return sortDebts(debts);
 }
 
-/*
-  Permite ambas formas mientras terminamos la migración:
+export function subscribeToDebts(
+  ownerId: string,
+  onData: (debts: Debt[]) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  const firestore = getDatabase();
 
-  createDebt(ownerId, debt)
-  createDebt(debt)
-*/
-export function createDebt(ownerId: string, debt: Debt): Promise<Debt>;
+  const debtsQuery = query(
+    collection(firestore, COLLECTION_NAME),
+    where("ownerId", "==", ownerId)
+  );
+
+  return onSnapshot(
+    debtsQuery,
+    (snapshot) => {
+      const debts = snapshot.docs.map((document) => ({
+        ...(document.data() as Debt),
+        id: document.id,
+      }));
+
+      onData(sortDebts(debts));
+    },
+    (error) => {
+      console.error("Error escuchando deudas:", error);
+      onError?.(error);
+    }
+  );
+}
+
+export function createDebt(
+  ownerId: string,
+  debt: Debt
+): Promise<Debt>;
+
 export function createDebt(debt: Debt): Promise<Debt>;
 
 export async function createDebt(
@@ -93,9 +127,11 @@ export async function createDebt(
 
   return {
     ...debt,
-    ...payload,
+    ownerId,
+    createdAt: debt.createdAt ?? now,
+    updatedAt: now,
     id: documentReference.id,
-  } as Debt;
+  };
 }
 
 export async function updateDebt(
@@ -110,15 +146,24 @@ export async function updateDebt(
     updatedAt: new Date().toISOString(),
   };
 
-  await updateDoc(doc(firestore, COLLECTION_NAME, debtId), {
+  const firestorePayload: Record<string, unknown> = {
     ...updatedDebt,
-  });
+  };
+
+  await updateDoc(
+    doc(firestore, COLLECTION_NAME, debtId),
+    firestorePayload
+  );
 
   return updatedDebt;
 }
 
-export async function deleteDebt(debtId: string): Promise<void> {
+export async function deleteDebt(
+  debtId: string
+): Promise<void> {
   const firestore = getDatabase();
 
-  await deleteDoc(doc(firestore, COLLECTION_NAME, debtId));
+  await deleteDoc(
+    doc(firestore, COLLECTION_NAME, debtId)
+  );
 }
