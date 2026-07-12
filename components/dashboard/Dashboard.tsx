@@ -1,514 +1,452 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  Banknote,
+  FolderKanban,
+  PiggyBank,
+  ReceiptText,
+  Target,
+  WalletCards,
+} from "lucide-react";
 
-import { FinanceChart } from "@/components/dashboard/FinanceChart";
-import { BolsiCard } from "@/components/bolsi/BolsiCard";
-import { RecentMovements } from "@/components/dashboard/RecentMovements";
 import { BottomNavigation } from "@/components/navigation/BottomNavigation";
 import { AppCard } from "@/components/ui/AppCard";
-import { Button } from "@/components/ui/Button";
-import { InviteModal } from "@/components/ui/InviteModal";
-
-import { DashboardHeader } from "@/components/dashboard/sections/DashboardHeader";
-import { BalanceCard } from "@/components/dashboard/sections/BalanceCard";
-import { StatsGrid } from "@/components/dashboard/sections/StatsGrid";
-
-import { BudgetCard } from "@/features/budgets/BudgetCard";
-import { FinancialCalendar } from "@/features/calendar/FinancialCalendar";
-import { AddDebtModal } from "@/features/debts/AddDebtModal";
-import { DebtsSummary } from "@/features/debts/DebtsSummary";
-import { AddGoalModal } from "@/features/goals/AddGoalModal";
-import { GoalsSummary } from "@/features/goals/GoalsSummary";
-import { AddMovementModal } from "@/features/movements/AddMovementModal";
-import { AddProjectModal } from "@/features/projects/AddProjectModal";
-import { MonthlyProgress } from "@/features/progress/ProgressCard";
-import { ProjectsSummary } from "@/features/projects/ProjectsSummary";
-import { ReportsSummary } from "@/features/reports/ReportsSummary";
-import { FinancialScore } from "@/features/score/FinancialScore";
-import { CreateSpaceModal } from "@/features/spaces/CreateSpaceModal";
-import { SpaceSwitcher } from "@/features/spaces/SpaceSwitcher";
+import { AIInsights } from "@/components/dashboard/premium/AIInsights";
+import { FinanceOverviewChart } from "@/components/dashboard/premium/FinanceOverviewChart";
+import { StatCard } from "@/components/dashboard/premium/StatCard";
 
 import { useAuth } from "@/hooks/useAuth";
-import { useLocalStorage } from "@/hooks/useLocalStorage";
-import { getBolsiMessage } from "@/services/bolsi.service";
-import {
-  loadDashboardData,
-  saveDebt,
-  saveGoal,
-  saveMovement,
-  saveProject,
-} from "@/services/dashboardData";
-import { createSpace } from "@/services/spaces";
+import { useData } from "@/hooks/useData";
+import { useStatistics } from "@/hooks/useStatistics";
 
-import type { Debt } from "@/types/debt";
-import type { Goal } from "@/types/goal";
-import type { Movement } from "@/types/movement";
-import type { Project } from "@/types/project";
-import type { Space } from "@/types/space";
+const currencyFormatter = new Intl.NumberFormat("es-DO", {
+  style: "currency",
+  currency: "DOP",
+  maximumFractionDigits: 0,
+});
 
 export function Dashboard() {
   const { user } = useAuth();
 
-  const [movements, setMovements] = useLocalStorage<Movement[]>(
-    "mi-bolsillo-movements",
-    []
-  );
+  const {
+    loading,
+    movements,
+    debts,
+    goals,
+    projects,
+    budgets,
+  } = useData();
 
-  const [debts, setDebts] = useLocalStorage<Debt[]>(
-    "mi-bolsillo-debts",
-    []
-  );
+  const stats = useStatistics();
 
-  const [projects, setProjects] = useLocalStorage<Project[]>(
-    "mi-bolsillo-projects",
-    []
-  );
-
-  const [goals, setGoals] = useLocalStorage<Goal[]>(
-    "mi-bolsillo-goals",
-    []
-  );
-
-  const [spaces, setSpaces] = useLocalStorage<Space[]>(
-    "mi-bolsillo-spaces",
-    []
-  );
-
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isDebtModalOpen, setIsDebtModalOpen] = useState(false);
-  const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
-  const [isGoalModalOpen, setIsGoalModalOpen] = useState(false);
-  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
-  const [isCreateSpaceModalOpen, setIsCreateSpaceModalOpen] =
-    useState(false);
-
-  const [activeSpaceId, setActiveSpaceId] = useState("");
-
-  useEffect(() => {
-    async function loadData() {
-      if (!user) return;
-
-      try {
-        const data = await loadDashboardData(user.uid);
-
-        setSpaces(data.spaces);
-        setMovements(data.movements);
-        setDebts(data.debts);
-        setProjects(data.projects);
-        setGoals(data.goals);
-
-        if (data.spaces.length > 0) {
-          setActiveSpaceId((current) => current || data.spaces[0].id);
-        }
-      } catch (error) {
-        console.error("No se pudo cargar el Dashboard:", error);
-
-        setSpaces([]);
-        setMovements([]);
-        setDebts([]);
-        setProjects([]);
-        setGoals([]);
-      }
-    }
-
-    void loadData();
-  }, [
-    user,
-    setDebts,
-    setGoals,
-    setMovements,
-    setProjects,
-    setSpaces,
-  ]);
-
-  const activeSpace =
-    spaces.find((space) => space.id === activeSpaceId) ?? spaces[0];
-
-  const visibleMovements = useMemo(
-    () =>
-      activeSpaceId
-        ? movements.filter(
-            (movement) => movement.spaceId === activeSpaceId
-          )
-        : movements,
-    [movements, activeSpaceId]
-  );
-
-  const visibleDebts = useMemo(
-    () =>
-      activeSpaceId
-        ? debts.filter((debt) => debt.spaceId === activeSpaceId)
-        : debts,
-    [debts, activeSpaceId]
-  );
-
-  const visibleProjects = useMemo(
-    () =>
-      activeSpaceId
-        ? projects.filter(
-            (project) => project.spaceId === activeSpaceId
-          )
-        : projects,
-    [projects, activeSpaceId]
-  );
-
-  const visibleGoals = useMemo(
-    () =>
-      activeSpaceId
-        ? goals.filter((goal) => goal.spaceId === activeSpaceId)
-        : goals,
-    [goals, activeSpaceId]
-  );
-
-  const summary = useMemo(() => {
-    const income = visibleMovements
-      .filter((movement) => movement.type === "income")
-      .reduce((total, movement) => total + movement.amount, 0);
-
-    const expense = visibleMovements
-      .filter((movement) => movement.type === "expense")
-      .reduce((total, movement) => total + movement.amount, 0);
-
-    return {
-      balance: income - expense,
-      income,
-      expense,
-    };
-  }, [visibleMovements]);
-
-  const totalDebts = useMemo(
-    () =>
-      visibleDebts.reduce(
-        (total, debt) => total + debt.amount,
-        0
-      ),
-    [visibleDebts]
-  );
-
-  const totalGoalsSaved = useMemo(
-    () =>
-      visibleGoals.reduce(
-        (total, goal) => total + goal.currentAmount,
-        0
-      ),
-    [visibleGoals]
-  );
-
-  const bolsiMessage = getBolsiMessage({
-    income: summary.income,
-    expenses: summary.expense,
-    debts: totalDebts,
-    goals: visibleGoals.length,
-    movements: visibleMovements.length,
-  });
-
-  const recentMovementItems = useMemo(
-    () =>
-      visibleMovements
-        .slice()
-        .sort(
-          (a, b) =>
-            new Date(b.date).getTime() -
-            new Date(a.date).getTime()
-        )
-        .map((movement) => ({
-          id: movement.id,
-          title: movement.title,
-          category: movement.category,
-          amount: `${
-            movement.type === "income" ? "+" : "-"
-          } RD$${movement.amount.toLocaleString("es-DO")}`,
-          date: movement.date,
-          type: movement.type,
-        })),
-    [visibleMovements]
-  );
-
-  async function handleAddMovement(movement: Movement) {
-    if (!user) return;
-
-    const movementWithSpace: Movement = {
-      ...movement,
-      ownerId: user.uid,
-      createdBy: user.uid,
-      spaceId: activeSpaceId || "space-personal",
-    };
-
-    const savedMovement = await saveMovement(
-      user.uid,
-      movementWithSpace
+  if (loading) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#07111f] text-white">
+        Cargando tu información financiera...
+      </main>
     );
-
-    setMovements((current) => [savedMovement, ...current]);
   }
 
-  async function handleAddDebt(debt: Debt) {
-    if (!user) return;
+  const displayName =
+    user?.displayName?.split(" ")[0] ||
+    user?.email?.split("@")[0] ||
+    "Edili";
 
-    const debtWithSpace: Debt = {
-      ...debt,
-      ownerId: user.uid,
-      spaceId: activeSpaceId || "space-personal",
-    };
+  const recentMovements = movements
+    .slice()
+    .sort(
+      (a, b) =>
+        new Date(b.date).getTime() -
+        new Date(a.date).getTime()
+    )
+    .slice(0, 5);
 
-    const result = await saveDebt(user.uid, debtWithSpace);
+  const pendingDebts = debts
+    .filter((debt) => debt.status === "pending")
+    .slice(0, 3);
 
-    const savedDebt: Debt =
-      typeof result === "string"
-        ? {
-            ...debtWithSpace,
-            id: result,
-          }
-        : result;
+  const activeGoals = goals
+    .filter(
+      (goal) => goal.currentAmount < goal.targetAmount
+    )
+    .slice(0, 3);
 
-    setDebts((current) => [savedDebt, ...current]);
-  }
-
-  async function handleAddProject(project: Project) {
-    if (!user) return;
-
-    const projectWithSpace: Project = {
-      ...project,
-      ownerId: user.uid,
-      spaceId: activeSpaceId || "space-personal",
-    };
-
-    const result = await saveProject(
-      user.uid,
-      projectWithSpace
-    );
-
-    const savedProject: Project =
-      typeof result === "string"
-        ? {
-            ...projectWithSpace,
-            id: result,
-          }
-        : result;
-
-    setProjects((current) => [savedProject, ...current]);
-  }
-
-  async function handleAddGoal(goal: Goal) {
-    if (!user) return;
-
-    const goalWithSpace: Goal = {
-      ...goal,
-      ownerId: user.uid,
-      spaceId: activeSpaceId || "space-personal",
-    };
-
-    const result = await saveGoal(user.uid, goalWithSpace);
-
-    const savedGoal: Goal =
-      typeof result === "string"
-        ? {
-            ...goalWithSpace,
-            id: result,
-          }
-        : result;
-
-    setGoals((current) => [savedGoal, ...current]);
-  }
-
-  async function handleCreateSpace(space: Space) {
-    if (!user) return;
-
-    const savedSpace = await createSpace(user.uid, {
-      ...space,
-      ownerId: user.uid,
-    });
-
-    setSpaces((current) => {
-      const withoutTemporaryPersonal = current.filter(
-        (item) =>
-          !(
-            item.id === "space-personal" &&
-            item.ownerId === user.uid
-          )
-      );
-
-      return [savedSpace, ...withoutTemporaryPersonal];
-    });
-
-    setActiveSpaceId(savedSpace.id);
-  }
+  const activeProjects = projects
+    .filter((project) => project.status === "active")
+    .slice(0, 3);
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-6xl flex-col pb-24 pt-4 sm:pt-8">
-      <DashboardHeader
-        activeSpace={activeSpace}
-        onAddMovement={() => setIsModalOpen(true)}
-      />
+    <main className="min-h-screen bg-[#07111f] px-4 pb-28 pt-6 text-white sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl">
+        <header className="rounded-[34px] border border-white/10 bg-gradient-to-br from-slate-900 via-slate-900/90 to-emerald-950/50 p-6 shadow-[0_24px_65px_rgba(0,0,0,0.3)] md:p-8">
+          <p className="text-sm font-semibold text-emerald-300">
+            Mi Bolsillo Premium
+          </p>
 
-      <section className="grid gap-5 lg:grid-cols-[1.2fr_0.8fr]">
-        <BalanceCard
-          balance={summary.balance}
-          income={summary.income}
-          expense={summary.expense}
-        />
-
-        <BolsiCard message={bolsiMessage} />
-      </section>
-
-      <StatsGrid
-        income={summary.income}
-        expense={summary.expense}
-        balance={summary.balance}
-      />
-
-      <section className="mt-6">
-        <FinanceChart />
-      </section>
-
-      <section className="mt-6">
-        <MonthlyProgress
-          income={summary.income}
-          expenses={summary.expense}
-          debts={totalDebts}
-          goals={visibleGoals.length}
-        />
-      </section>
-
-      <section className="mt-6 space-y-4">
-        <FinancialScore
-          income={summary.income}
-          expenses={summary.expense}
-          debts={totalDebts}
-          goalsSaved={totalGoalsSaved}
-        />
-
-        <FinancialCalendar />
-        <BudgetCard />
-      </section>
-
-      <section className="mt-6 grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
-        <div className="space-y-4">
-          <SpaceSwitcher
-            spaces={spaces}
-            activeSpaceId={activeSpaceId}
-            onSelectSpace={setActiveSpaceId}
-            onInvite={() => setIsInviteModalOpen(true)}
-            onCreateSpace={() =>
-              setIsCreateSpaceModalOpen(true)
-            }
-          />
-
-          <div className="flex items-center justify-between gap-3">
+          <div className="mt-3 flex flex-col justify-between gap-5 md:flex-row md:items-end">
             <div>
-              <p className="text-sm text-slate-400">
-                Movimientos recientes
+              <h1 className="text-3xl font-black sm:text-4xl">
+                Hola, {displayName} 👋
+              </h1>
+
+              <p className="mt-2 max-w-2xl text-slate-400">
+                Aquí tienes una vista completa de tu situación
+                financiera actual.
+              </p>
+            </div>
+
+            <div className="rounded-3xl border border-emerald-400/20 bg-emerald-500/10 px-5 py-4">
+              <p className="text-sm text-emerald-200">
+                Score financiero
               </p>
 
-              <h3 className="text-lg font-semibold text-white">
-                Tu historial activo
-              </h3>
-            </div>
+              <p className="mt-1 text-3xl font-black text-white">
+                {stats.score}
+              </p>
 
-            <Button
-              type="button"
-              onClick={() => setIsModalOpen(true)}
-              className="rounded-full border border-emerald-400/20 bg-emerald-500/10 px-3 py-2 text-sm font-medium text-emerald-300"
-            >
-              + Agregar
-            </Button>
-          </div>
-
-          <RecentMovements items={recentMovementItems} />
-        </div>
-
-        <div className="space-y-4">
-          <DebtsSummary
-            debts={visibleDebts}
-            onAddDebt={() => setIsDebtModalOpen(true)}
-          />
-
-          <ProjectsSummary
-            projects={visibleProjects}
-            onCreateProject={() =>
-              setIsProjectModalOpen(true)
-            }
-          />
-
-          <GoalsSummary
-            goals={visibleGoals}
-            onCreateGoal={() => setIsGoalModalOpen(true)}
-          />
-
-          <ReportsSummary
-            movements={visibleMovements}
-            debts={visibleDebts}
-            goals={visibleGoals}
-            projects={visibleProjects}
-          />
-
-          <div className="rounded-[28px] border border-white/10 bg-slate-900/70 p-5 shadow-[0_18px_45px_rgba(0,0,0,0.25)]">
-            <p className="text-sm text-slate-400">
-              Espacio activo
-            </p>
-
-            <h3 className="mt-1 text-lg font-semibold text-white">
-              {activeSpace?.icon ?? "👤"}{" "}
-              {activeSpace?.name ?? "Personal"}
-            </h3>
-
-            <div className="mt-4">
-              <AppCard className="border border-emerald-400/15 bg-emerald-500/10 p-4">
-                <p className="font-medium text-white">
-                  {activeSpace?.members ?? "Solo tú"}
-                </p>
-
-                <p className="mt-1 text-sm text-slate-400">
-                  Los movimientos y estadísticas corresponden a este espacio.
-                </p>
-              </AppCard>
+              <p className="text-xs text-slate-400">
+                {stats.score >= 800
+                  ? "Excelente"
+                  : stats.score >= 650
+                    ? "Buen estado"
+                    : "Necesita atención"}
+              </p>
             </div>
           </div>
-        </div>
-      </section>
+        </header>
 
-      <AddMovementModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onSave={handleAddMovement}
-        spaceId={activeSpaceId || "space-personal"}
-      />
+        <section className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            title="Balance"
+            value={currencyFormatter.format(stats.balance)}
+            description="Ingresos menos gastos acumulados."
+            icon={WalletCards}
+            tone="sky"
+          />
 
-      <AddDebtModal
-        isOpen={isDebtModalOpen}
-        onClose={() => setIsDebtModalOpen(false)}
-        onSave={handleAddDebt}
-        spaceId={activeSpaceId || "space-personal"}
-      />
+          <StatCard
+            title="Ingresos"
+            value={currencyFormatter.format(stats.income)}
+            description="Dinero registrado como ingreso."
+            icon={ArrowUpRight}
+            tone="emerald"
+          />
 
-      <AddProjectModal
-        isOpen={isProjectModalOpen}
-        onClose={() => setIsProjectModalOpen(false)}
-        onSave={handleAddProject}
-        spaceId={activeSpaceId || "space-personal"}
-      />
+          <StatCard
+            title="Gastos"
+            value={currencyFormatter.format(stats.expenses)}
+            description="Dinero utilizado en gastos."
+            icon={ArrowDownRight}
+            tone="red"
+          />
 
-      <AddGoalModal
-        isOpen={isGoalModalOpen}
-        onClose={() => setIsGoalModalOpen(false)}
-        onSave={handleAddGoal}
-        spaceId={activeSpaceId || "space-personal"}
-      />
+          <StatCard
+            title="Ahorro"
+            value={currencyFormatter.format(stats.savings)}
+            description={`Tasa de ahorro: ${stats.savingsRate}%`}
+            icon={PiggyBank}
+            tone="violet"
+          />
+        </section>
 
-      <CreateSpaceModal
-        isOpen={isCreateSpaceModalOpen}
-        onClose={() => setIsCreateSpaceModalOpen(false)}
-        onSave={handleCreateSpace}
-        ownerId={user?.uid ?? ""}
-      />
+        <section className="mt-6 grid gap-6 xl:grid-cols-[1.5fr_0.8fr]">
+          <FinanceOverviewChart movements={movements} />
 
-      <InviteModal
-        isOpen={isInviteModalOpen}
-        onClose={() => setIsInviteModalOpen(false)}
-      />
+          <AIInsights
+            income={stats.income}
+            expenses={stats.expenses}
+            savingsRate={stats.savingsRate}
+            debtsToPay={stats.debtsToPay}
+            goalsProgress={stats.goalsProgress}
+          />
+        </section>
+
+        <section className="mt-6 grid gap-6 lg:grid-cols-3">
+          <OverviewSection
+            title="Metas"
+            subtitle={`${goals.length} registradas`}
+            href="/goals"
+            icon={Target}
+          >
+            {activeGoals.length === 0 ? (
+              <EmptyState text="No tienes metas pendientes." />
+            ) : (
+              activeGoals.map((goal) => {
+                const progress = Math.min(
+                  100,
+                  Math.round(
+                    (goal.currentAmount / goal.targetAmount) *
+                      100
+                  )
+                );
+
+                return (
+                  <ProgressRow
+                    key={goal.id}
+                    title={goal.name}
+                    detail={`${progress}% completado`}
+                    progress={progress}
+                  />
+                );
+              })
+            )}
+          </OverviewSection>
+
+          <OverviewSection
+            title="Deudas"
+            subtitle={currencyFormatter.format(
+              stats.debtsToPay
+            )}
+            href="/debts"
+            icon={ReceiptText}
+          >
+            {pendingDebts.length === 0 ? (
+              <EmptyState text="No tienes deudas pendientes." />
+            ) : (
+              pendingDebts.map((debt) => (
+                <SimpleRow
+                  key={debt.id}
+                  title={debt.person}
+                  detail={currencyFormatter.format(
+                    Math.max(
+                      debt.amount - debt.paidAmount,
+                      0
+                    )
+                  )}
+                />
+              ))
+            )}
+          </OverviewSection>
+
+          <OverviewSection
+            title="Proyectos"
+            subtitle={`${activeProjects.length} activos`}
+            href="/projects"
+            icon={FolderKanban}
+          >
+            {activeProjects.length === 0 ? (
+              <EmptyState text="No tienes proyectos activos." />
+            ) : (
+              activeProjects.map((project) => (
+                <SimpleRow
+                  key={project.id}
+                  title={project.name}
+                  detail={currencyFormatter.format(
+                    project.income - project.expenses
+                  )}
+                />
+              ))
+            )}
+          </OverviewSection>
+        </section>
+
+        <section className="mt-6 grid gap-6 lg:grid-cols-[1.3fr_0.7fr]">
+          <AppCard>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-slate-400">
+                  Actividad reciente
+                </p>
+
+                <h3 className="text-xl font-black text-white">
+                  Últimos movimientos
+                </h3>
+              </div>
+
+              <Link
+                href="/movements"
+                className="text-sm font-semibold text-emerald-300"
+              >
+                Ver todos
+              </Link>
+            </div>
+
+            <div className="mt-5 space-y-3">
+              {recentMovements.length === 0 ? (
+                <EmptyState text="Todavía no hay movimientos." />
+              ) : (
+                recentMovements.map((movement) => (
+                  <div
+                    key={movement.id}
+                    className="flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-slate-950/60 p-4"
+                  >
+                    <div>
+                      <p className="font-semibold text-white">
+                        {movement.title}
+                      </p>
+
+                      <p className="text-sm text-slate-500">
+                        {movement.category} · {movement.date}
+                      </p>
+                    </div>
+
+                    <p
+                      className={
+                        movement.type === "income"
+                          ? "font-black text-emerald-300"
+                          : "font-black text-red-300"
+                      }
+                    >
+                      {movement.type === "income" ? "+" : "-"}
+                      {currencyFormatter.format(movement.amount)}
+                    </p>
+                  </div>
+                ))
+              )}
+            </div>
+          </AppCard>
+
+          <AppCard>
+            <div className="flex items-center gap-3">
+              <div className="rounded-2xl bg-amber-500/15 p-3 text-amber-300">
+                <Banknote size={20} />
+              </div>
+
+              <div>
+                <p className="text-sm text-slate-400">
+                  Presupuestos
+                </p>
+
+                <h3 className="text-xl font-black text-white">
+                  Control mensual
+                </h3>
+              </div>
+            </div>
+
+            <div className="mt-6">
+              <ProgressRow
+                title="Uso total"
+                detail={`${currencyFormatter.format(
+                  stats.budgetsSpent
+                )} de ${currencyFormatter.format(
+                  stats.budgetsTotal
+                )}`}
+                progress={
+                  stats.budgetsTotal > 0
+                    ? Math.min(
+                        100,
+                        Math.round(
+                          (stats.budgetsSpent /
+                            stats.budgetsTotal) *
+                            100
+                        )
+                      )
+                    : 0
+                }
+              />
+
+              <p className="mt-4 text-sm text-slate-500">
+                {budgets.length} presupuestos registrados.
+              </p>
+
+              <Link
+                href="/budgets"
+                className="mt-5 inline-flex rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-white"
+              >
+                Administrar presupuestos
+              </Link>
+            </div>
+          </AppCard>
+        </section>
+      </div>
 
       <BottomNavigation />
+    </main>
+  );
+}
+
+function OverviewSection({
+  title,
+  subtitle,
+  href,
+  icon: Icon,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  href: string;
+  icon: typeof Target;
+  children: React.ReactNode;
+}) {
+  return (
+    <AppCard>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="rounded-2xl bg-white/5 p-3 text-emerald-300">
+            <Icon size={20} />
+          </div>
+
+          <div>
+            <h3 className="font-black text-white">{title}</h3>
+            <p className="text-sm text-slate-500">
+              {subtitle}
+            </p>
+          </div>
+        </div>
+
+        <Link
+          href={href}
+          className="text-sm font-semibold text-emerald-300"
+        >
+          Ver
+        </Link>
+      </div>
+
+      <div className="mt-5 space-y-3">{children}</div>
+    </AppCard>
+  );
+}
+
+function ProgressRow({
+  title,
+  detail,
+  progress,
+}: {
+  title: string;
+  detail: string;
+  progress: number;
+}) {
+  return (
+    <div className="rounded-2xl border border-white/10 bg-slate-950/60 p-4">
+      <div className="flex items-center justify-between gap-3">
+        <p className="font-semibold text-white">{title}</p>
+        <p className="text-xs text-slate-400">{detail}</p>
+      </div>
+
+      <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10">
+        <div
+          className="h-full rounded-full bg-emerald-500"
+          style={{ width: `${progress}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function SimpleRow({
+  title,
+  detail,
+}: {
+  title: string;
+  detail: string;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-slate-950/60 p-4">
+      <p className="font-semibold text-white">{title}</p>
+      <p className="text-sm font-bold text-slate-300">
+        {detail}
+      </p>
+    </div>
+  );
+}
+
+function EmptyState({ text }: { text: string }) {
+  return (
+    <div className="rounded-2xl border border-dashed border-white/10 p-5 text-center text-sm text-slate-500">
+      {text}
     </div>
   );
 }

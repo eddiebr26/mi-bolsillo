@@ -4,10 +4,12 @@ import {
   deleteDoc,
   doc,
   getDocs,
+  onSnapshot,
   query,
   serverTimestamp,
   updateDoc,
   where,
+  type Unsubscribe,
 } from "firebase/firestore";
 
 import { db } from "@/lib/firebase/firebase";
@@ -21,6 +23,12 @@ function getDatabase() {
   }
 
   return db;
+}
+
+function sortBudgets(budgets: Budget[]): Budget[] {
+  return [...budgets].sort((a, b) =>
+    a.month.localeCompare(b.month)
+  );
 }
 
 export async function listBudgets(
@@ -37,10 +45,41 @@ export async function listBudgets(
 
   const snapshot = await getDocs(budgetsQuery);
 
-  return snapshot.docs.map((document) => ({
+  const budgets = snapshot.docs.map((document) => ({
     ...(document.data() as Budget),
     id: document.id,
   }));
+
+  return sortBudgets(budgets);
+}
+
+export function subscribeToBudgets(
+  ownerId: string,
+  onData: (budgets: Budget[]) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  const firestore = getDatabase();
+
+  const budgetsQuery = query(
+    collection(firestore, COLLECTION_NAME),
+    where("ownerId", "==", ownerId)
+  );
+
+  return onSnapshot(
+    budgetsQuery,
+    (snapshot) => {
+      const budgets = snapshot.docs.map((document) => ({
+        ...(document.data() as Budget),
+        id: document.id,
+      }));
+
+      onData(sortBudgets(budgets));
+    },
+    (error) => {
+      console.error("Error escuchando budgets:", error);
+      onError?.(error);
+    }
+  );
 }
 
 export function createBudget(
@@ -67,23 +106,17 @@ export async function createBudget(
     throw new Error("No se recibió el presupuesto.");
   }
 
-  const existingData = budget as Budget & {
-    ownerId?: string;
-    createdAt?: string;
-    updatedAt?: string;
-  };
-
   const ownerId =
     typeof ownerIdOrBudget === "string"
       ? ownerIdOrBudget
-      : existingData.ownerId ?? "demo-user";
+      : budget.ownerId ?? "demo-user";
 
   const now = new Date().toISOString();
 
   const payload = {
     ...budget,
     ownerId,
-    createdAt: existingData.createdAt ?? now,
+    createdAt: budget.createdAt ?? now,
     updatedAt: now,
     serverCreatedAt: serverTimestamp(),
   };
@@ -94,9 +127,12 @@ export async function createBudget(
   );
 
   return {
-    ...payload,
+    ...budget,
+    ownerId,
+    createdAt: budget.createdAt ?? now,
+    updatedAt: now,
     id: documentReference.id,
-  } as Budget;
+  };
 }
 
 export async function updateBudget(
@@ -104,20 +140,23 @@ export async function updateBudget(
   budget: Budget
 ): Promise<Budget> {
   const firestore = getDatabase();
-  const now = new Date().toISOString();
 
-  const updatedBudget = {
+  const updatedBudget: Budget = {
     ...budget,
     id: budgetId,
-    updatedAt: now,
+    updatedAt: new Date().toISOString(),
+  };
+
+  const firestorePayload: Record<string, unknown> = {
+    ...updatedBudget,
   };
 
   await updateDoc(
     doc(firestore, COLLECTION_NAME, budgetId),
-    updatedBudget
+    firestorePayload
   );
 
-  return updatedBudget as Budget;
+  return updatedBudget;
 }
 
 export async function deleteBudget(
