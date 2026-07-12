@@ -14,10 +14,10 @@ import {
 
 import { BottomNavigation } from "@/components/navigation/BottomNavigation";
 import { AppCard } from "@/components/ui/AppCard";
-import { AIInsights } from "@/components/dashboard/premium/AIInsights";
+
 import { FinanceOverviewChart } from "@/components/dashboard/premium/FinanceOverviewChart";
 import { StatCard } from "@/components/dashboard/premium/StatCard";
-
+import { FinancialInsights } from "@/components/dashboard/FinancialInsights";
 import { useAuth } from "@/hooks/useAuth";
 import { useData } from "@/hooks/useData";
 import { useStatistics } from "@/hooks/useStatistics";
@@ -155,13 +155,7 @@ export function Dashboard() {
         <section className="mt-6 grid gap-6 xl:grid-cols-[1.5fr_0.8fr]">
           <FinanceOverviewChart movements={movements} />
 
-          <AIInsights
-            income={stats.income}
-            expenses={stats.expenses}
-            savingsRate={stats.savingsRate}
-            debtsToPay={stats.debtsToPay}
-            goalsProgress={stats.goalsProgress}
-          />
+          <FinancialInsights />
         </section>
 
         <section className="mt-6 grid gap-6 lg:grid-cols-3">
