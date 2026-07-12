@@ -4,10 +4,12 @@ import {
   deleteDoc,
   doc,
   getDocs,
+  onSnapshot,
   query,
   serverTimestamp,
   updateDoc,
   where,
+  type Unsubscribe,
 } from "firebase/firestore";
 
 import { db } from "@/lib/firebase/firebase";
@@ -23,7 +25,18 @@ function getDatabase() {
   return db;
 }
 
-export async function listProjects(ownerId?: string): Promise<Project[]> {
+function sortProjects(projects: Project[]): Project[] {
+  return [...projects].sort((a, b) => {
+    const firstDate = new Date(a.createdAt).getTime();
+    const secondDate = new Date(b.createdAt).getTime();
+
+    return secondDate - firstDate;
+  });
+}
+
+export async function listProjects(
+  ownerId?: string
+): Promise<Project[]> {
   if (!ownerId) return [];
 
   const firestore = getDatabase();
@@ -35,10 +48,41 @@ export async function listProjects(ownerId?: string): Promise<Project[]> {
 
   const snapshot = await getDocs(projectsQuery);
 
-  return snapshot.docs.map((document) => ({
+  const projects = snapshot.docs.map((document) => ({
     ...(document.data() as Project),
     id: document.id,
   }));
+
+  return sortProjects(projects);
+}
+
+export function subscribeToProjects(
+  ownerId: string,
+  onData: (projects: Project[]) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  const firestore = getDatabase();
+
+  const projectsQuery = query(
+    collection(firestore, COLLECTION_NAME),
+    where("ownerId", "==", ownerId)
+  );
+
+  return onSnapshot(
+    projectsQuery,
+    (snapshot) => {
+      const projects = snapshot.docs.map((document) => ({
+        ...(document.data() as Project),
+        id: document.id,
+      }));
+
+      onData(sortProjects(projects));
+    },
+    (error) => {
+      console.error("Error escuchando proyectos:", error);
+      onError?.(error);
+    }
+  );
 }
 
 export function createProject(
@@ -46,7 +90,9 @@ export function createProject(
   project: Project
 ): Promise<Project>;
 
-export function createProject(project: Project): Promise<Project>;
+export function createProject(
+  project: Project
+): Promise<Project>;
 
 export async function createProject(
   ownerIdOrProject: string | Project,
@@ -84,9 +130,12 @@ export async function createProject(
   );
 
   return {
-    ...payload,
+    ...project,
+    ownerId,
+    createdAt: project.createdAt ?? now,
+    updatedAt: now,
     id: documentReference.id,
-  } as Project;
+  };
 }
 
 export async function updateProject(
@@ -101,9 +150,14 @@ export async function updateProject(
     updatedAt: new Date().toISOString(),
   };
 
-  await updateDoc(doc(firestore, COLLECTION_NAME, projectId), {
+  const firestorePayload: Record<string, unknown> = {
     ...updatedProject,
-  });
+  };
+
+  await updateDoc(
+    doc(firestore, COLLECTION_NAME, projectId),
+    firestorePayload
+  );
 
   return updatedProject;
 }
@@ -113,5 +167,7 @@ export async function deleteProject(
 ): Promise<void> {
   const firestore = getDatabase();
 
-  await deleteDoc(doc(firestore, COLLECTION_NAME, projectId));
+  await deleteDoc(
+    doc(firestore, COLLECTION_NAME, projectId)
+  );
 }
