@@ -4,10 +4,12 @@ import {
   deleteDoc,
   doc,
   getDocs,
+  onSnapshot,
   query,
   serverTimestamp,
   updateDoc,
   where,
+  type Unsubscribe,
 } from "firebase/firestore";
 
 import { db } from "@/lib/firebase/firebase";
@@ -23,7 +25,17 @@ function getDatabase() {
   return db;
 }
 
-export async function listGoals(ownerId?: string): Promise<Goal[]> {
+function sortGoals(goals: Goal[]): Goal[] {
+  return [...goals].sort(
+    (a, b) =>
+      new Date(a.deadline).getTime() -
+      new Date(b.deadline).getTime()
+  );
+}
+
+export async function listGoals(
+  ownerId?: string
+): Promise<Goal[]> {
   if (!ownerId) return [];
 
   const firestore = getDatabase();
@@ -35,25 +47,48 @@ export async function listGoals(ownerId?: string): Promise<Goal[]> {
 
   const snapshot = await getDocs(goalsQuery);
 
-  return snapshot.docs
-    .map((document) => ({
-      ...(document.data() as Goal),
-      id: document.id,
-    }))
-    .sort(
-      (a, b) =>
-        new Date(a.deadline).getTime() -
-        new Date(b.deadline).getTime()
-    );
+  const goals = snapshot.docs.map((document) => ({
+    ...(document.data() as Goal),
+    id: document.id,
+  }));
+
+  return sortGoals(goals);
 }
 
-/*
-  Compatible temporalmente con ambas formas:
+export function subscribeToGoals(
+  ownerId: string,
+  onData: (goals: Goal[]) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  const firestore = getDatabase();
 
-  createGoal(ownerId, goal)
-  createGoal(goal)
-*/
-export function createGoal(ownerId: string, goal: Goal): Promise<Goal>;
+  const goalsQuery = query(
+    collection(firestore, COLLECTION_NAME),
+    where("ownerId", "==", ownerId)
+  );
+
+  return onSnapshot(
+    goalsQuery,
+    (snapshot) => {
+      const goals = snapshot.docs.map((document) => ({
+        ...(document.data() as Goal),
+        id: document.id,
+      }));
+
+      onData(sortGoals(goals));
+    },
+    (error) => {
+      console.error("Error escuchando metas:", error);
+      onError?.(error);
+    }
+  );
+}
+
+export function createGoal(
+  ownerId: string,
+  goal: Goal
+): Promise<Goal>;
+
 export function createGoal(goal: Goal): Promise<Goal>;
 
 export async function createGoal(
@@ -93,9 +128,11 @@ export async function createGoal(
 
   return {
     ...goal,
-    ...payload,
+    ownerId,
+    createdAt: goal.createdAt ?? now,
+    updatedAt: now,
     id: documentReference.id,
-  } as Goal;
+  };
 }
 
 export async function updateGoal(
@@ -110,15 +147,24 @@ export async function updateGoal(
     updatedAt: new Date().toISOString(),
   };
 
-  await updateDoc(doc(firestore, COLLECTION_NAME, goalId), {
+  const firestorePayload: Record<string, unknown> = {
     ...updatedGoal,
-  });
+  };
+
+  await updateDoc(
+    doc(firestore, COLLECTION_NAME, goalId),
+    firestorePayload
+  );
 
   return updatedGoal;
 }
 
-export async function deleteGoal(goalId: string): Promise<void> {
+export async function deleteGoal(
+  goalId: string
+): Promise<void> {
   const firestore = getDatabase();
 
-  await deleteDoc(doc(firestore, COLLECTION_NAME, goalId));
+  await deleteDoc(
+    doc(firestore, COLLECTION_NAME, goalId)
+  );
 }
