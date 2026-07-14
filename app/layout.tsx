@@ -1,13 +1,18 @@
 import type { Metadata } from "next";
-import "./globals.css";
 
 import { AuthProvider } from "@/components/auth/AuthProvider";
-import { DataProvider } from "@/providers/DataProvider";
 import { PWARegister } from "@/components/PWARegister";
-import { AssistantFloatingButton } from "@/components/assistant/AssistantFloatingButton";
+import { GlobalHeader } from "@/components/layout/GlobalHeader";
+import { AssistantFloatingButton } from "@/app/assistant/AssistantFloatingButton";
+
+import { DataProvider } from "@/providers/DataProvider";
+import { PlanProvider } from "@/providers/PlanProvider";
+
+import "./globals.css";
+
 export const metadata: Metadata = {
   title: "Mi Bolsillo",
-  description: "Finanzas personales inteligentes",
+  description: "Tu asistente financiero inteligente",
 };
 
 export default function RootLayout({
@@ -19,11 +24,17 @@ export default function RootLayout({
     <html lang="es">
       <body>
         <AuthProvider>
-          <DataProvider>
-            <PWARegister />
-            {children}
-            <AssistantFloatingButton />
-          </DataProvider>
+          <PlanProvider>
+            <DataProvider>
+              <PWARegister />
+
+              <GlobalHeader />
+
+              {children}
+
+              <AssistantFloatingButton />
+            </DataProvider>
+          </PlanProvider>
         </AuthProvider>
       </body>
     </html>

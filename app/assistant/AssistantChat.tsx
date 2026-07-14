@@ -12,7 +12,7 @@ import {
 import { AppCard } from "@/components/ui/AppCard";
 
 import type { AssistantIntent } from "@/lib/assistant/actions";
-import type { ChatMessage } from "@/app/assistant/hooks/useAssistant";
+import type { ChatMessage } from "@/app/assistant/hooks/useAssistantHistory";
 
 type AssistantChatProps = {
   messages: ChatMessage[];

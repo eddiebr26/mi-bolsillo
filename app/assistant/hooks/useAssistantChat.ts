@@ -31,13 +31,17 @@ type UseAssistantChatParams = {
   user: User | null;
   stats: AssistantStats;
   messages: ChatMessage[];
+
   getRecentHistory: () => Array<{
     role: "user" | "assistant";
     content: string;
   }>;
+
   onIntentDetected: (
     intent: AssistantIntent | null
   ) => void;
+
+  onSessionExpired: () => Promise<void>;
 };
 
 export function useAssistantChat({
@@ -46,6 +50,7 @@ export function useAssistantChat({
   messages,
   getRecentHistory,
   onIntentDetected,
+  onSessionExpired,
 }: UseAssistantChatParams) {
   const [question, setQuestion] = useState("");
   const [isSending, setIsSending] = useState(false);
@@ -70,28 +75,47 @@ export function useAssistantChat({
         text
       );
 
-      const response = await fetch("/api/assistant", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          question: text,
-          history: getRecentHistory(),
-          context: {
-            balance: stats.balance,
-            income: stats.income,
-            expenses: stats.expenses,
-            savingsRate: stats.savingsRate,
-            debtsToPay: stats.debtsToPay,
-            debtsToReceive: stats.debtsToReceive,
-            goalsProgress: stats.goalsProgress,
-            budgetsTotal: stats.budgetsTotal,
-            budgetsSpent: stats.budgetsSpent,
-            score: stats.score,
+      const idToken =
+        await user.getIdToken(true);
+
+      const response = await fetch(
+        "/api/assistant",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type":
+              "application/json",
+            Authorization: `Bearer ${idToken}`,
           },
-        }),
-      });
+          body: JSON.stringify({
+            question: text,
+            history: getRecentHistory(),
+            context: {
+              balance: stats.balance,
+              income: stats.income,
+              expenses: stats.expenses,
+              savingsRate:
+                stats.savingsRate,
+              debtsToPay:
+                stats.debtsToPay,
+              debtsToReceive:
+                stats.debtsToReceive,
+              goalsProgress:
+                stats.goalsProgress,
+              budgetsTotal:
+                stats.budgetsTotal,
+              budgetsSpent:
+                stats.budgetsSpent,
+              score: stats.score,
+            },
+          }),
+        }
+      );
+
+      if (response.status === 401) {
+        await onSessionExpired();
+        return;
+      }
 
       const data =
         (await response.json()) as AssistantResponse;

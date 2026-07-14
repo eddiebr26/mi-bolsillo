@@ -9,7 +9,11 @@ import { useAssistantChat } from "./useAssistantChat";
 import { useAssistantHistory } from "./useAssistantHistory";
 
 export function useAssistant() {
-  const { user } = useAuth();
+  const {
+    user,
+    signOutUser,
+  } = useAuth();
+
   const { loading: dataLoading } = useData();
   const stats = useStatistics();
 
@@ -22,12 +26,26 @@ export function useAssistant() {
     isSending: actions.isExecuting,
   });
 
+  async function handleSessionExpired(): Promise<void> {
+    try {
+      await signOutUser();
+    } catch (error) {
+      console.error(
+        "No se pudo cerrar la sesión vencida:",
+        error
+      );
+    } finally {
+      window.location.assign("/");
+    }
+  }
+
   const chat = useAssistantChat({
     user,
     stats,
     messages: history.messages,
     getRecentHistory: history.getRecentHistory,
     onIntentDetected: actions.setPendingIntent,
+    onSessionExpired: handleSessionExpired,
   });
 
   const isSending =
@@ -38,7 +56,8 @@ export function useAssistant() {
       return;
     }
 
-    const cleared = await history.clearHistory();
+    const cleared =
+      await history.clearHistory();
 
     if (cleared) {
       actions.clearPendingIntent();
@@ -56,14 +75,20 @@ export function useAssistant() {
     pendingIntent: actions.pendingIntent,
 
     isSending,
-    loading:
-      dataLoading || history.historyLoading,
 
-    submitQuestion: chat.submitQuestion,
+    loading:
+      dataLoading ||
+      history.historyLoading,
+
+    submitQuestion:
+      chat.submitQuestion,
+
     confirmPendingAction:
       actions.confirmPendingAction,
+
     cancelPendingAction:
       actions.cancelPendingAction,
+
     clearHistory,
   };
 }
